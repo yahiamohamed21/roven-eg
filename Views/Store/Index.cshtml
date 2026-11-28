@@ -700,19 +700,31 @@
     box-shadow: 0 4px 16px rgba(181, 141, 74, 0.12);
     cursor: pointer;
     user-select: none;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     text-decoration: none;
 }
 
-.roven-btn-load-more:hover {
-    background: #810100;
-    color: #FFFFFF;
-    border-color: #810100;
-    transform: translateY(-2px);
-    box-shadow: 0 10px 24px rgba(129, 1, 0, 0.22);
+@@media (hover: hover) and (pointer: fine) {
+    .roven-btn-load-more:hover {
+        background: #810100;
+        color: #FFFFFF;
+        border-color: #810100;
+        transform: translateY(-2px);
+        box-shadow: 0 10px 24px rgba(129, 1, 0, 0.22);
+    }
+
+    .roven-btn-load-more:hover .roven-load-more-badge {
+        background: rgba(255, 255, 255, 0.25);
+        color: #FFFFFF;
+    }
 }
 
 .roven-btn-load-more:active {
-    transform: translateY(0);
+    background: #810100;
+    color: #FFFFFF;
+    border-color: #810100;
+    transform: scale(0.98);
 }
 
 .roven-btn-load-more .roven-load-more-badge {
@@ -723,11 +735,6 @@
     padding: 3px 9px;
     border-radius: 999px;
     transition: all 0.3s ease;
-}
-
-.roven-btn-load-more:hover .roven-load-more-badge {
-    background: rgba(255, 255, 255, 0.25);
-    color: #FFFFFF;
 }
 
 @@keyframes rovenFadeInUp {
@@ -1813,7 +1820,7 @@
         toShow.forEach((card, idx) => {
             card.removeAttribute('data-paged-hidden');
             card.style.display = '';
-            card.style.animation = `rovenFadeInUp 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards ${idx * 0.04}s`;
+            card.style.animation = `rovenFadeInUp 0.35s cubic-bezier(0.16, 1, 0.3, 1) ${idx * 0.03}s both`;
         });
 
         // Recalculate remaining hidden cards
