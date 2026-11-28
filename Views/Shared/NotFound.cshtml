@@ -1,0 +1,287 @@
+@{
+    Layout = "_StoreLayout";
+    ViewData["Title"] = "404 — Page Not Found";
+    ViewData["SkipPreloader"] = true;
+    ViewData["MetaDescription"] = "The page you are looking for could not be found at Maison ROVEN Haute Parfumerie.";
+    var originalPath = ViewBag.OriginalPath as string;
+}
+
+@section Styles {
+<style>
+    .roven-404-section {
+        position: relative;
+        min-height: calc(100vh - 220px);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 4.5rem 1.25rem;
+        background:
+            radial-gradient(circle at 20% 20%, rgba(99, 0, 0, 0.06) 0%, transparent 45%),
+            radial-gradient(circle at 80% 80%, rgba(181, 141, 74, 0.09) 0%, transparent 45%),
+            var(--store-bg, #FAF9F5);
+        overflow: hidden;
+    }
+
+    .roven-404-card {
+        position: relative;
+        width: 100%;
+        max-width: 680px;
+        background: #FFFFFF;
+        border: 1px solid rgba(181, 141, 74, 0.35);
+        border-radius: 28px;
+        padding: 3.5rem 2.5rem;
+        text-align: center;
+        box-shadow:
+            0 24px 60px rgba(27, 23, 23, 0.07),
+            0 2px 10px rgba(99, 0, 0, 0.04);
+    }
+
+    .roven-404-card::before {
+        content: "";
+        position: absolute;
+        inset: 10px;
+        border: 1px solid rgba(181, 141, 74, 0.16);
+        border-radius: 20px;
+        pointer-events: none;
+    }
+
+    .roven-404-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 18px;
+        border-radius: 999px;
+        background: rgba(99, 0, 0, 0.06);
+        border: 1px solid rgba(99, 0, 0, 0.18);
+        color: var(--roven-burgundy, #630000);
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        margin-bottom: 1.25rem;
+    }
+
+    .roven-404-code {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: clamp(5.2rem, 15vw, 8.5rem);
+        font-weight: 700;
+        line-height: 0.95;
+        letter-spacing: -2px;
+        background: linear-gradient(135deg, #1B1717 0%, #630000 52%, #810100 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+        margin: 0.25rem 0 0.75rem;
+        user-select: none;
+    }
+
+    .roven-404-divider {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        margin: 0 auto 1.5rem;
+        max-width: 240px;
+    }
+
+    .roven-404-divider::before,
+    .roven-404-divider::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: linear-gradient(90deg, transparent, rgba(181, 141, 74, 0.65), transparent);
+    }
+
+    .roven-404-divider i {
+        color: #B58D4A;
+        font-size: 0.85rem;
+    }
+
+    .roven-404-title {
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: clamp(1.5rem, 3.4vw, 2.1rem);
+        font-weight: 700;
+        color: var(--roven-charcoal, #1B1717);
+        margin-bottom: 0.75rem;
+    }
+
+    .roven-404-desc {
+        color: #5c534c;
+        font-size: 0.98rem;
+        line-height: 1.7;
+        max-width: 490px;
+        margin: 0 auto 1.5rem;
+    }
+
+    .roven-404-path {
+        display: inline-block;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        padding: 5px 14px;
+        margin-bottom: 1.75rem;
+        border-radius: 999px;
+        background: #FAF8F3;
+        border: 1px solid rgba(27, 23, 23, 0.1);
+        color: #6d635b;
+        font-size: 0.8rem;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        direction: ltr;
+    }
+
+    .roven-404-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        margin-bottom: 2rem;
+    }
+
+    .roven-404-btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        padding: 13px 30px;
+        border-radius: 999px;
+        background: var(--roven-burgundy, #630000);
+        color: var(--roven-cream, #EDEBDD);
+        font-weight: 600;
+        font-size: 0.92rem;
+        letter-spacing: 0.4px;
+        text-decoration: none;
+        border: 1.5px solid var(--roven-burgundy, #630000);
+        box-shadow: 0 10px 24px rgba(99, 0, 0, 0.22);
+        transition: all 0.25s ease;
+    }
+
+    .roven-404-btn-primary:hover {
+        background: var(--roven-crimson, #810100);
+        border-color: var(--roven-crimson, #810100);
+        color: #FFFFFF;
+        transform: translateY(-2px);
+        box-shadow: 0 14px 28px rgba(129, 1, 0, 0.28);
+    }
+
+    .roven-404-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        padding: 13px 28px;
+        border-radius: 999px;
+        background: transparent;
+        color: var(--roven-charcoal, #1B1717);
+        font-weight: 600;
+        font-size: 0.92rem;
+        letter-spacing: 0.4px;
+        text-decoration: none;
+        border: 1.5px solid rgba(27, 23, 23, 0.25);
+        transition: all 0.25s ease;
+    }
+
+    .roven-404-btn-secondary:hover {
+        background: var(--roven-charcoal, #1B1717);
+        border-color: var(--roven-charcoal, #1B1717);
+        color: var(--roven-cream, #EDEBDD);
+        transform: translateY(-2px);
+    }
+
+    .roven-404-links {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 10px 22px;
+        padding-top: 1.5rem;
+        border-top: 1px solid rgba(181, 141, 74, 0.22);
+    }
+
+    .roven-404-links a {
+        color: #5c534c;
+        text-decoration: none;
+        font-size: 0.84rem;
+        font-weight: 600;
+        transition: color 0.2s ease;
+    }
+
+    .roven-404-links a:hover {
+        color: var(--roven-burgundy, #630000);
+    }
+
+    @@media (max-width: 575.98px) {
+        .roven-404-section {
+            padding: 2.75rem 1rem;
+            min-height: calc(100vh - 180px);
+        }
+
+        .roven-404-card {
+            padding: 2.5rem 1.35rem;
+            border-radius: 22px;
+        }
+
+        .roven-404-actions {
+            flex-direction: column;
+            width: 100%;
+        }
+
+        .roven-404-btn-primary,
+        .roven-404-btn-secondary {
+            width: 100%;
+        }
+    }
+</style>
+}
+
+<section class="roven-404-section" aria-labelledby="roven404Heading">
+    <div class="roven-404-card">
+        <div class="roven-404-badge">
+            <i class="fa-solid fa-crown"></i>
+            <span>Maison ROVEN &bull; Error 404</span>
+        </div>
+
+        <h1 class="roven-404-code" aria-label="404">404</h1>
+
+        <div class="roven-404-divider" aria-hidden="true">
+            <i class="fa-solid fa-spray-can-sparkles"></i>
+        </div>
+
+        <h2 id="roven404Heading" class="roven-404-title">
+            This Note Has Faded Into The Air
+        </h2>
+
+        <p class="roven-404-desc">
+            The page you are looking for may have been moved, renamed, or is no longer available in our boutique.
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(originalPath))
+        {
+            <div class="roven-404-path" title="@originalPath">@originalPath</div>
+        }
+
+        <div class="roven-404-actions">
+            <a asp-controller="Store" asp-action="Index" class="roven-404-btn-primary">
+                <i class="fa-solid fa-bag-shopping"></i>
+                <span>Explore Collection</span>
+            </a>
+            <a asp-controller="Home" asp-action="Index" class="roven-404-btn-secondary">
+                <i class="fa-solid fa-house"></i>
+                <span>Back to Home</span>
+            </a>
+        </div>
+
+        <div class="roven-404-links">
+            <a asp-controller="Store" asp-action="Index" asp-route-sort="newest">
+                <i class="fa-solid fa-sparkles me-1"></i>New Arrivals
+            </a>
+            <a asp-controller="OrderTracking" asp-action="Index">
+                <i class="fa-solid fa-truck-fast me-1"></i>Track Order
+            </a>
+            <a asp-controller="Home" asp-action="Contact">
+                <i class="fa-solid fa-envelope me-1"></i>Contact Atelier
+            </a>
+        </div>
+    </div>
+</section>

@@ -535,6 +535,10 @@ app.UseStaticFiles(new StaticFileOptions
     }
 });
 
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase),
+    branch => branch.UseStatusCodePagesWithReExecute("/Home/HandleStatusCode", "?code={0}"));
+
 app.UseRouting();
 
 app.UseSession();

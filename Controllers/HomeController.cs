@@ -661,6 +661,25 @@ Sitemap: {baseUrl}/sitemap.xml
     }
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
+    public IActionResult HandleStatusCode(int code)
+    {
+        Response.StatusCode = code;
+        var reExecuteFeature = HttpContext.Features.Get<IStatusCodeReExecuteFeature>();
+        ViewBag.OriginalPath = reExecuteFeature?.OriginalPath;
+
+        if (code == 404)
+        {
+            return View("~/Views/Shared/NotFound.cshtml");
+        }
+
+        return View("Error", new ErrorViewModel
+        {
+            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier,
+            OriginalPath = reExecuteFeature?.OriginalPath
+        });
+    }
+
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
     public IActionResult Error()
     {
         var exceptionHandlerPathFeature = HttpContext.Features.Get<IExceptionHandlerPathFeature>();
