@@ -216,12 +216,16 @@
                     {
                         <th style="width: 96px;" title="اسحب الصف أو استخدم الأسهم لتغيير الترتيب">Order</th>
                     }
-                    <th style="width: 33%;">Product</th>
-                    <th style="width: 12%;">SKU</th>
-                    <th style="width: 15%;">Category</th>
-                    <th style="width: 14%;">Price (EGP)</th>
+                    <th style="width: 26%;">Product</th>
+                    <th style="width: 11%;">SKU</th>
+                    <th style="width: 14%;">Category</th>
+                    <th style="width: 13%;">Price (EGP)</th>
                     <th style="width: 10%;">Stock</th>
-                    <th style="width: 12%;" class="text-end">Actions</th>
+                    @if (isAdmin)
+                    {
+                        <th style="width: 11%;" class="text-center">Publish on Website</th>
+                    }
+                    <th style="width: 11%;" class="text-end">Actions</th>
                 </tr>
             </thead>
             <tbody id="adminProductsTbody">
@@ -323,6 +327,25 @@
                                     @p.StockQuantity units
                                 </span>
                             </td>
+                            @if (isAdmin)
+                            {
+                                <td class="text-center">
+                                    <div class="d-inline-flex align-items-center justify-content-center gap-2">
+                                        <div class="form-check form-switch m-0">
+                                            <input class="form-check-input"
+                                                   type="checkbox"
+                                                   role="switch"
+                                                   style="cursor: pointer; width: 2.35em; height: 1.25em;"
+                                                   @(p.IsPublished ? "checked" : "")
+                                                   onchange="toggleProductPublish(@p.Id, this)"
+                                                   title="Toggle visibility on storefront website" />
+                                        </div>
+                                        <span class="badge rounded-pill publish-status-badge @(p.IsPublished ? "bg-success-subtle text-success border border-success-subtle" : "bg-secondary-subtle text-secondary border border-secondary-subtle")" style="font-size: 0.68rem;">
+                                            @(p.IsPublished ? "Live" : "Hidden")
+                                        </span>
+                                    </div>
+                                </td>
+                            }
                             <td class="text-end">
                                 <div class="roven-table-actions">
                                     <a asp-action="Details" asp-route-id="@p.Id" class="roven-action-btn roven-action-view" title="View Details">
@@ -348,7 +371,7 @@
                 else
                 {
                     <tr>
-                        <td colspan="@(isAdmin ? 7 : 6)" class="text-center py-5 text-muted">
+                        <td colspan="@(isAdmin ? 8 : 6)" class="text-center py-5 text-muted">
                             <i class="bi bi-box-seam fs-2 d-block mb-2 text-secondary"></i>
                             No products matching criteria found in inventory.
                         </td>
@@ -452,6 +475,42 @@
                         console.error('Reorder save error:', err);
                     }
                 }
+
+                window.toggleProductPublish = async function (productId, checkbox) {
+                    const csrf = document.querySelector('#productsReorderTokenForm input[name="__RequestVerificationToken"]')?.value
+                        || document.querySelector('input[name="__RequestVerificationToken"]')?.value || '';
+                    const badge = checkbox?.closest('td')?.querySelector('.publish-status-badge');
+                    const prevChecked = !checkbox.checked;
+                    checkbox.disabled = true;
+
+                    try {
+                        const res = await fetch('/Products/TogglePublished/' + productId, {
+                            method: 'POST',
+                            headers: { 'RequestVerificationToken': csrf }
+                        });
+                        if (!res.ok) throw new Error('HTTP ' + res.status);
+                        const data = await res.json();
+                        if (!data.success) throw new Error(data.message || 'Failed');
+
+                        checkbox.checked = !!data.isPublished;
+                        if (badge) {
+                            badge.textContent = data.isPublished ? 'Live' : 'Hidden';
+                            badge.className = 'badge rounded-pill publish-status-badge ' + (data.isPublished
+                                ? 'bg-success-subtle text-success border border-success-subtle'
+                                : 'bg-secondary-subtle text-secondary border border-secondary-subtle');
+                        }
+                        if (window.StockifyAlert) {
+                            window.StockifyAlert.toastSuccess(data.message || (data.isPublished ? 'Published on website' : 'Hidden from website'));
+                        }
+                    } catch (err) {
+                        checkbox.checked = prevChecked;
+                        if (window.StockifyAlert) {
+                            window.StockifyAlert.error('Error', 'Could not update publish status.');
+                        }
+                    } finally {
+                        checkbox.disabled = false;
+                    }
+                };
 
                 window.moveProductRow = function (btn, delta) {
                     const row = btn?.closest('tr[data-product-id]');

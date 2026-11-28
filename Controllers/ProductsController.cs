@@ -199,6 +199,7 @@ public class ProductsController : Controller
                 ReorderLevel = p.ReorderLevel,
                 ImageUrl = p.ImageUrl,
                 IsActive = p.IsActive,
+                IsPublished = p.IsPublished,
                 IsTester = p.IsTester,
                 TesterRequiredCount = p.TesterRequiredCount,
                 TesterOptionsCount = p.TesterOptions.Count,
@@ -211,6 +212,32 @@ public class ProductsController : Controller
             .ToListAsync();
 
         return View(products);
+    }
+
+    // POST: Products/TogglePublished/5
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> TogglePublished(int id)
+    {
+        var product = await _context.Products.FindAsync(id);
+        if (product == null)
+        {
+            return Json(new { success = false, message = "Product not found." });
+        }
+
+        product.IsPublished = !product.IsPublished;
+        await _context.SaveChangesAsync();
+        InvalidateStoreCache();
+
+        return Json(new
+        {
+            success = true,
+            isPublished = product.IsPublished,
+            message = product.IsPublished
+                ? $"'{product.Name}' is now published on the website."
+                : $"'{product.Name}' is now hidden from the website."
+        });
     }
 
     // POST: Products/ReorderProducts

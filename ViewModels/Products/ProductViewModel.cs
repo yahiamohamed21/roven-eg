@@ -14,6 +14,7 @@ public class ProductViewModel
     public int ReorderLevel { get; set; }
     public string? ImageUrl { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool IsPublished { get; set; } = true;
     public bool IsTester { get; set; } = false;
     public int TesterRequiredCount { get; set; } = 4;
     public int TesterOptionsCount { get; set; } = 0;
