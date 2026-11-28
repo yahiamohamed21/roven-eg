@@ -57,34 +57,7 @@ public static class DbInitializer
             await userManager.UpdateAsync(existingAdmin);
         }
 
-        // 3. Seed Default Sales / Employee User
-        const string salesEmail = "sales@roven.local";
-        var existingSales = await userManager.FindByEmailAsync(salesEmail)
-                            ?? await userManager.FindByEmailAsync("sales@stockify.local");
-
-        if (existingSales == null)
-        {
-            var salesUser = new ApplicationUser
-            {
-                UserName = salesEmail,
-                Email = salesEmail,
-                FullName = "Yahia Mohamed (Sales)",
-                EmailConfirmed = true,
-                IsActive = true,
-                Permissions = string.Join(",", Permissions.DefaultSales)
-            };
-
-            var result = await userManager.CreateAsync(salesUser, "Sales@123456");
-            if (result.Succeeded)
-            {
-                await userManager.AddToRoleAsync(salesUser, Roles.Employee);
-            }
-        }
-        else if (string.IsNullOrEmpty(existingSales.Permissions))
-        {
-            existingSales.Permissions = string.Join(",", Permissions.DefaultSales);
-            await userManager.UpdateAsync(existingSales);
-        }
+        // 3. Do not auto-recreate demo Sales user once system is initialized; admins manage employees via /Users
 
         // 4. Seed Perfume Collections if not present
         if (!await context.Categories.AnyAsync())
