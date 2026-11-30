@@ -343,6 +343,113 @@ using (var scope = app.Services.CreateScope())
             logger.LogError(ex, "ProductSizes & Cost/Profit schema initialization: {Message}", ex.Message);
         }
 
+        // Ensure Promotions & Offers Engine tables and additive snapshot columns exist
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(@"
+                IF COL_LENGTH(N'[Orders]', N'PromotionDiscountAmount') IS NULL
+                BEGIN
+                    ALTER TABLE [Orders] ADD [PromotionDiscountAmount] decimal(18,2) NOT NULL DEFAULT 0;
+                END;
+
+                IF COL_LENGTH(N'[OrderItems]', N'OriginalUnitPrice') IS NULL
+                BEGIN
+                    ALTER TABLE [OrderItems] ADD [OriginalUnitPrice] decimal(18,2) NOT NULL DEFAULT 0;
+                END;
+
+                IF COL_LENGTH(N'[OrderItems]', N'PromotionDiscountAmount') IS NULL
+                BEGIN
+                    ALTER TABLE [OrderItems] ADD [PromotionDiscountAmount] decimal(18,2) NOT NULL DEFAULT 0;
+                END;
+
+                IF OBJECT_ID(N'[Promotions]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [Promotions] (
+                        [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+                        [Name] nvarchar(150) NOT NULL,
+                        [Description] nvarchar(500) NULL,
+                        [CustomerLabel] nvarchar(120) NOT NULL,
+                        [Type] int NOT NULL,
+                        [DiscountPercentage] decimal(5,2) NOT NULL DEFAULT 0,
+                        [ApplyToAllProducts] bit NOT NULL DEFAULT 1,
+                        [IsRepeatable] bit NOT NULL DEFAULT 1,
+                        [IsStackable] bit NOT NULL DEFAULT 1,
+                        [Priority] int NOT NULL DEFAULT 1,
+                        [StartDate] datetime2 NULL,
+                        [EndDate] datetime2 NULL,
+                        [IsActive] bit NOT NULL DEFAULT 1,
+                        [CreatedAt] datetime2 NOT NULL DEFAULT GETUTCDATE(),
+                        [UpdatedAt] datetime2 NULL
+                    );
+                    CREATE INDEX [IX_Promotions_IsActive_Priority] ON [Promotions] ([IsActive], [Priority]);
+                    CREATE INDEX [IX_Promotions_StartDate_EndDate] ON [Promotions] ([StartDate], [EndDate]);
+                END;
+
+                IF OBJECT_ID(N'[PromotionProducts]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [PromotionProducts] (
+                        [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+                        [PromotionId] int NOT NULL,
+                        [ProductId] int NOT NULL,
+                        [IsExcluded] bit NOT NULL DEFAULT 0,
+                        CONSTRAINT [FK_PromotionProducts_Promotions_PromotionId] FOREIGN KEY ([PromotionId]) REFERENCES [Promotions] ([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_PromotionProducts_Products_ProductId] FOREIGN KEY ([ProductId]) REFERENCES [Products] ([Id]) ON DELETE CASCADE
+                    );
+                    CREATE UNIQUE INDEX [IX_PromotionProducts_PromotionId_ProductId] ON [PromotionProducts] ([PromotionId], [ProductId]);
+                    CREATE INDEX [IX_PromotionProducts_ProductId] ON [PromotionProducts] ([ProductId]);
+                END;
+
+                IF OBJECT_ID(N'[OrderPromotions]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [OrderPromotions] (
+                        [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+                        [OrderId] int NOT NULL,
+                        [PromotionId] int NULL,
+                        [PromotionName] nvarchar(150) NOT NULL,
+                        [CustomerLabel] nvarchar(120) NOT NULL,
+                        [PromotionType] int NOT NULL,
+                        [DiscountPercentage] decimal(5,2) NOT NULL DEFAULT 0,
+                        [Priority] int NOT NULL DEFAULT 1,
+                        [TotalDiscountAmount] decimal(18,2) NOT NULL DEFAULT 0,
+                        [FreeUnitsGranted] int NOT NULL DEFAULT 0,
+                        [QualifiedGroupsCount] int NOT NULL DEFAULT 0,
+                        [AppliedAt] datetime2 NOT NULL DEFAULT GETUTCDATE(),
+                        CONSTRAINT [FK_OrderPromotions_Orders_OrderId] FOREIGN KEY ([OrderId]) REFERENCES [Orders] ([Id]) ON DELETE CASCADE,
+                        CONSTRAINT [FK_OrderPromotions_Promotions_PromotionId] FOREIGN KEY ([PromotionId]) REFERENCES [Promotions] ([Id]) ON DELETE SET NULL
+                    );
+                    CREATE INDEX [IX_OrderPromotions_OrderId] ON [OrderPromotions] ([OrderId]);
+                    CREATE INDEX [IX_OrderPromotions_PromotionId] ON [OrderPromotions] ([PromotionId]);
+                END;
+
+                IF OBJECT_ID(N'[OrderItemPromotions]', N'U') IS NULL
+                BEGIN
+                    CREATE TABLE [OrderItemPromotions] (
+                        [Id] int NOT NULL IDENTITY(1,1) PRIMARY KEY,
+                        [OrderItemId] int NOT NULL,
+                        [PromotionId] int NULL,
+                        [PromotionName] nvarchar(150) NOT NULL,
+                        [CustomerLabel] nvarchar(120) NOT NULL,
+                        [PromotionType] int NOT NULL,
+                        [Priority] int NOT NULL DEFAULT 1,
+                        [UnitIndex] int NOT NULL DEFAULT 0,
+                        [OriginalUnitPrice] decimal(18,2) NOT NULL DEFAULT 0,
+                        [AppliedDiscountPercentage] decimal(5,2) NOT NULL DEFAULT 0,
+                        [DiscountAmount] decimal(18,2) NOT NULL DEFAULT 0,
+                        [FinalUnitPrice] decimal(18,2) NOT NULL DEFAULT 0,
+                        [ParticipatedInPromotion] bit NOT NULL DEFAULT 1,
+                        [QualifiedForPromotion] bit NOT NULL DEFAULT 1,
+                        [IsFreeItem] bit NOT NULL DEFAULT 0,
+                        CONSTRAINT [FK_OrderItemPromotions_OrderItems_OrderItemId] FOREIGN KEY ([OrderItemId]) REFERENCES [OrderItems] ([Id]) ON DELETE CASCADE
+                    );
+                    CREATE INDEX [IX_OrderItemPromotions_OrderItemId] ON [OrderItemPromotions] ([OrderItemId]);
+                END;
+            ");
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Promotions & Offers Engine schema initialization: {Message}", ex.Message);
+        }
+
         // Deduplicate any historical duplicate unrecovered AbandonedCheckouts rows
         try
         {
