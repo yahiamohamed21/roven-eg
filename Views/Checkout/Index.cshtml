@@ -317,19 +317,13 @@
                                             <i class="fa-solid fa-vials me-1"></i>تيسترات: @item.SelectedTestersSummary
                                         </div>
                                     }
-                                    @if (item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0)
+                                    @if (item.AppliedPromotionLabels.Any())
                                     {
                                         <div class="d-flex flex-wrap gap-1 mt-0.5">
                                             @foreach (var lbl in item.AppliedPromotionLabels)
                                             {
-                                                <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.65rem;">
-                                                    <i class="fa-solid fa-tag me-1"></i>@lbl
-                                                </span>
-                                            }
-                                            @if (item.FreeUnitsCount > 0)
-                                            {
-                                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">
-                                                    @item.FreeUnitsCount FREE (LE 0.00)
+                                                <span class="badge rounded-pill text-uppercase" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.65rem;">
+                                                    <i class="fa-solid fa-tag me-1"></i>@lbl.ToUpperInvariant()
                                                 </span>
                                             }
                                         </div>

@@ -276,10 +276,9 @@ public class PromotionCalculationService : IPromotionCalculationService
             var finalTotal = RoundMoney(lineUnits.Sum(u => u.RemainingPayable));
             var lineDiscount = RoundMoney(origTotal - finalTotal);
 
-            var labels = lineUnits
-                .SelectMany(u => u.Allocations)
-                .Where(a => a.DiscountAmount > 0m || a.IsFreeItem)
-                .Select(a => a.CustomerLabel)
+            var labels = orderedPromotions
+                .Where(p => IsProductEligible(p, line.ProductId))
+                .Select(p => (p.CustomerLabel ?? string.Empty).Trim().ToUpperInvariant())
                 .Where(l => !string.IsNullOrWhiteSpace(l))
                 .Distinct(StringComparer.Ordinal)
                 .ToList();

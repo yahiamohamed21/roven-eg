@@ -87,17 +87,11 @@
                                         </div>
                                     }
                                     <div class="fw-semibold text-dark small mt-0.5">@item.UnitPrice.ToString("N2") <span class="text-muted" style="font-size: 0.72rem;">EGP</span></div>
-                                    <div id="promo-labels-mobile-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0 ? "" : "d-none")">
+                                    <div id="promo-labels-mobile-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() ? "" : "d-none")">
                                         @foreach (var lbl in item.AppliedPromotionLabels)
                                         {
-                                            <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.66rem;">
-                                                <i class="fa-solid fa-tag me-1"></i>@lbl
-                                            </span>
-                                        }
-                                        @if (item.FreeUnitsCount > 0)
-                                        {
-                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">
-                                                @item.FreeUnitsCount FREE (LE 0.00)
+                                            <span class="badge rounded-pill text-uppercase" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.66rem;">
+                                                <i class="fa-solid fa-tag me-1"></i>@lbl.ToUpperInvariant()
                                             </span>
                                         }
                                     </div>
@@ -170,17 +164,11 @@
                                                             <i class="fa-solid fa-vials me-1"></i>العطور المختارة: @item.SelectedTestersSummary
                                                         </div>
                                                     }
-                                                    <div id="promo-labels-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0 ? "" : "d-none")">
+                                                    <div id="promo-labels-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() ? "" : "d-none")">
                                                         @foreach (var lbl in item.AppliedPromotionLabels)
                                                         {
-                                                            <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.68rem;">
-                                                                <i class="fa-solid fa-tag me-1"></i>@lbl
-                                                            </span>
-                                                        }
-                                                        @if (item.FreeUnitsCount > 0)
-                                                        {
-                                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
-                                                                @item.FreeUnitsCount FREE (LE 0.00)
+                                                            <span class="badge rounded-pill text-uppercase" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.68rem;">
+                                                                <i class="fa-solid fa-tag me-1"></i>@lbl.ToUpperInvariant()
                                                             </span>
                                                         }
                                                     </div>
@@ -334,24 +322,21 @@
                 const buildBadgesHtml = (smallPx) => {
                     let html = '';
                     (item.labels || []).forEach(lbl => {
-                        const safe = String(lbl).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-                        html += `<span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: ${smallPx};"><i class="fa-solid fa-tag me-1"></i>${safe}</span>`;
+                        const safe = String(lbl).toUpperCase().replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        html += `<span class="badge rounded-pill text-uppercase" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: ${smallPx};"><i class="fa-solid fa-tag me-1"></i>${safe}</span>`;
                     });
-                    if (item.freeUnitsCount > 0) {
-                        html += `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: ${smallPx};">${item.freeUnitsCount} FREE (LE 0.00)</span>`;
-                    }
                     return html;
                 };
 
                 const deskLabels = document.getElementById(`promo-labels-${k}`);
                 if (deskLabels) {
                     deskLabels.innerHTML = buildBadgesHtml('0.68rem');
-                    deskLabels.classList.toggle('d-none', !(item.labels?.length > 0 || item.freeUnitsCount > 0));
+                    deskLabels.classList.toggle('d-none', !(item.labels?.length > 0));
                 }
                 const mobLabels = document.getElementById(`promo-labels-mobile-${k}`);
                 if (mobLabels) {
                     mobLabels.innerHTML = buildBadgesHtml('0.66rem');
-                    mobLabels.classList.toggle('d-none', !(item.labels?.length > 0 || item.freeUnitsCount > 0));
+                    mobLabels.classList.toggle('d-none', !(item.labels?.length > 0));
                 }
             });
         }

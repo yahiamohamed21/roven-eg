@@ -124,7 +124,7 @@ public class PromotionsController : Controller
         {
             Name = model.Name.Trim(),
             Description = model.Description?.Trim(),
-            CustomerLabel = model.CustomerLabel.Trim(),
+            CustomerLabel = model.CustomerLabel.Trim().ToUpperInvariant(),
             Type = model.Type,
             DiscountPercentage = IsFreePromotion(model.Type) ? 100m : Math.Round(model.DiscountPercentage, 2),
             ApplyToAllProducts = model.ApplyToAllProducts,
@@ -200,7 +200,7 @@ public class PromotionsController : Controller
 
         promotion.Name = model.Name.Trim();
         promotion.Description = model.Description?.Trim();
-        promotion.CustomerLabel = model.CustomerLabel.Trim();
+        promotion.CustomerLabel = model.CustomerLabel.Trim().ToUpperInvariant();
         promotion.Type = model.Type;
         promotion.DiscountPercentage = IsFreePromotion(model.Type) ? 100m : Math.Round(model.DiscountPercentage, 2);
         promotion.ApplyToAllProducts = model.ApplyToAllProducts;
