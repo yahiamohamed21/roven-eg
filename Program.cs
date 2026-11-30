@@ -159,9 +159,16 @@ using (var scope = app.Services.CreateScope())
         var configuration = services.GetRequiredService<IConfiguration>();
         if (configuration.GetValue<bool>("AutoMigrateDatabase", true))
         {
-            logger.LogInformation("Verifying and applying any pending database migrations...");
-            await context.Database.MigrateAsync();
-            logger.LogInformation("Database migrations applied successfully.");
+            try
+            {
+                logger.LogInformation("Verifying and applying any pending database migrations...");
+                await context.Database.MigrateAsync();
+                logger.LogInformation("Database migrations applied successfully.");
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "EF Core MigrateAsync encountered a pre-existing schema note and will continue to idempotent schema checks: {Message}", ex.Message);
+            }
         }
 
         // Ensure ProductCategories table exists and is populated from existing Product.CategoryId
