@@ -1,0 +1,200 @@
+@model Stockify.ViewModels.Promotions.PromotionIndexViewModel
+@using Stockify.Models.Enums
+@using Stockify.ViewModels.Promotions
+@{
+    ViewData["Title"] = "Promotions & Offers";
+
+    string FormatType(PromotionType type) => type switch
+    {
+        PromotionType.SingleProductPercentage => "Single Product % Discount",
+        PromotionType.Buy1GetSecondPercentage => "Buy 1 Get 2nd % Off",
+        PromotionType.Buy1Get1Free => "Buy 1 Get 1 Free",
+        PromotionType.Buy2Get1Free => "Buy 2 Get 1 Free",
+        _ => type.ToString()
+    };
+}
+
+<div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3 mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1">
+            <i class="fa-solid fa-tags text-primary me-2"></i>Promotions &amp; Offers Engine
+        </h3>
+        <p class="text-muted mb-0 small">Manage automatic storefront discounts, BOGO offers, repeatable bundles, and stacking priorities.</p>
+    </div>
+    <div>
+        <a asp-action="Create" class="btn btn-primary shadow-sm rounded-pill px-4">
+            <i class="fa-solid fa-plus me-1"></i>Create Promotion
+        </a>
+    </div>
+</div>
+
+<!-- Status Summary KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <a asp-action="Index" asp-route-status="active" class="text-decoration-none">
+            <div class="card border-0 shadow-sm p-3 h-100 bg-white @(Model.StatusFilter == "active" ? "border border-success" : "")">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted small fw-semibold">Active</span>
+                    <span class="badge bg-success-subtle text-success rounded-pill">@Model.ActiveCount</span>
+                </div>
+                <h4 class="fw-bold text-success mb-0">@Model.ActiveCount</h4>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a asp-action="Index" asp-route-status="scheduled" class="text-decoration-none">
+            <div class="card border-0 shadow-sm p-3 h-100 bg-white @(Model.StatusFilter == "scheduled" ? "border border-info" : "")">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted small fw-semibold">Scheduled</span>
+                    <span class="badge bg-info-subtle text-info-emphasis rounded-pill">@Model.ScheduledCount</span>
+                </div>
+                <h4 class="fw-bold text-info-emphasis mb-0">@Model.ScheduledCount</h4>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a asp-action="Index" asp-route-status="expired" class="text-decoration-none">
+            <div class="card border-0 shadow-sm p-3 h-100 bg-white @(Model.StatusFilter == "expired" ? "border border-warning" : "")">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted small fw-semibold">Expired</span>
+                    <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill">@Model.ExpiredCount</span>
+                </div>
+                <h4 class="fw-bold text-warning-emphasis mb-0">@Model.ExpiredCount</h4>
+            </div>
+        </a>
+    </div>
+    <div class="col-6 col-md-3">
+        <a asp-action="Index" asp-route-status="disabled" class="text-decoration-none">
+            <div class="card border-0 shadow-sm p-3 h-100 bg-white @(Model.StatusFilter == "disabled" ? "border border-secondary" : "")">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-muted small fw-semibold">Disabled</span>
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill">@Model.DisabledCount</span>
+                </div>
+                <h4 class="fw-bold text-secondary mb-0">@Model.DisabledCount</h4>
+            </div>
+        </a>
+    </div>
+</div>
+
+<!-- Filter Pills -->
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <a asp-action="Index" asp-route-status="all" class="btn btn-sm rounded-pill px-3 @(Model.StatusFilter == "all" ? "btn-dark" : "btn-outline-secondary")">All (@(Model.ActiveCount + Model.ScheduledCount + Model.ExpiredCount + Model.DisabledCount))</a>
+    <a asp-action="Index" asp-route-status="active" class="btn btn-sm rounded-pill px-3 @(Model.StatusFilter == "active" ? "btn-success" : "btn-outline-success")">Active (@Model.ActiveCount)</a>
+    <a asp-action="Index" asp-route-status="scheduled" class="btn btn-sm rounded-pill px-3 @(Model.StatusFilter == "scheduled" ? "btn-info" : "btn-outline-info")">Scheduled (@Model.ScheduledCount)</a>
+    <a asp-action="Index" asp-route-status="expired" class="btn btn-sm rounded-pill px-3 @(Model.StatusFilter == "expired" ? "btn-warning" : "btn-outline-warning")">Expired (@Model.ExpiredCount)</a>
+    <a asp-action="Index" asp-route-status="disabled" class="btn btn-sm rounded-pill px-3 @(Model.StatusFilter == "disabled" ? "btn-secondary" : "btn-outline-secondary")">Disabled (@Model.DisabledCount)</a>
+</div>
+
+<div class="card border-0 shadow-sm overflow-hidden">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Priority</th>
+                    <th>Promotion</th>
+                    <th>Type &amp; Value</th>
+                    <th>Scope &amp; Rules</th>
+                    <th>Schedule (UTC)</th>
+                    <th>Status</th>
+                    <th>Usage</th>
+                    <th class="text-end">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (!Model.Promotions.Any())
+                {
+                    <tr>
+                        <td colspan="8" class="text-center py-5 text-muted">
+                            <i class="fa-solid fa-tags fs-2 mb-2 d-block opacity-50"></i>
+                            No promotions found for this filter.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var item in Model.Promotions)
+                    {
+                        var statusBadge = item.LifecycleStatus switch
+                        {
+                            PromotionLifecycleStatus.Active => ("bg-success-subtle text-success border border-success-subtle", "Active"),
+                            PromotionLifecycleStatus.Scheduled => ("bg-info-subtle text-info-emphasis border border-info-subtle", "Scheduled"),
+                            PromotionLifecycleStatus.Expired => ("bg-warning-subtle text-warning-emphasis border border-warning-subtle", "Expired"),
+                            _ => ("bg-secondary-subtle text-secondary border border-secondary-subtle", "Disabled")
+                        };
+
+                        <tr>
+                            <td><span class="badge bg-dark rounded-pill font-monospace">#@item.Priority</span></td>
+                            <td>
+                                <div class="fw-bold text-dark">@item.Name</div>
+                                <div class="small text-danger fw-semibold"><i class="fa-solid fa-tag me-1"></i>@item.CustomerLabel</div>
+                                @if (!string.IsNullOrWhiteSpace(item.Description))
+                                {
+                                    <div class="small text-muted text-truncate" style="max-width: 240px;">@item.Description</div>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-semibold small text-dark">@FormatType(item.Type)</div>
+                                @if (item.Type is PromotionType.SingleProductPercentage or PromotionType.Buy1GetSecondPercentage)
+                                {
+                                    <span class="badge bg-danger-subtle text-danger">@item.DiscountPercentage.ToString("0.##")% OFF</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-success-subtle text-success">100% Free Item</span>
+                                }
+                            </td>
+                            <td>
+                                <div class="d-flex flex-wrap gap-1">
+                                    @if (item.ApplyToAllProducts)
+                                    {
+                                        <span class="badge bg-light text-dark border">All Products @(item.ProductRuleCount > 0 ? $"(-{item.ProductRuleCount} excl.)" : "")</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-light text-dark border">@item.ProductRuleCount Selected</span>
+                                    }
+                                    @if (item.IsRepeatable)
+                                    {
+                                        <span class="badge bg-primary-subtle text-primary">Repeatable</span>
+                                    }
+                                    @if (item.IsStackable)
+                                    {
+                                        <span class="badge bg-warning-subtle text-dark">Stackable</span>
+                                    }
+                                </div>
+                            </td>
+                            <td class="small text-muted font-monospace">
+                                <div>Start: @(item.StartDate?.ToString("yyyy-MM-dd HH:mm") ?? "Immediate")</div>
+                                <div>End: @(item.EndDate?.ToString("yyyy-MM-dd HH:mm") ?? "No Expiry")</div>
+                            </td>
+                            <td>
+                                <span class="badge @statusBadge.Item1">@statusBadge.Item2</span>
+                            </td>
+                            <td class="small">
+                                <div class="fw-semibold text-dark">@item.OrdersAppliedCount orders</div>
+                                <div class="text-muted font-monospace">@item.TotalDiscountGiven.ToString("N2") EGP</div>
+                            </td>
+                            <td class="text-end text-nowrap">
+                                <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary me-1" title="Edit">
+                                    <i class="fa-solid fa-pen"></i>
+                                </a>
+                                <form asp-action="ToggleStatus" asp-route-id="@item.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm @(item.IsActive ? "btn-outline-warning" : "btn-outline-success") me-1" title="@(item.IsActive ? "Deactivate" : "Activate")">
+                                        <i class="fa-solid @(item.IsActive ? "fa-pause" : "fa-play")"></i>
+                                    </button>
+                                </form>
+                                <form asp-action="Delete" asp-route-id="@item.Id" method="post" class="d-inline" onsubmit="return confirm('Delete this promotion? If used in historical orders, it will be deactivated safely.');">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
+                                        <i class="fa-solid fa-trash"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

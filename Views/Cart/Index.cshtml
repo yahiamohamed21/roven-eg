@@ -87,6 +87,20 @@
                                         </div>
                                     }
                                     <div class="fw-semibold text-dark small mt-0.5">@item.UnitPrice.ToString("N2") <span class="text-muted" style="font-size: 0.72rem;">EGP</span></div>
+                                    <div id="promo-labels-mobile-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0 ? "" : "d-none")">
+                                        @foreach (var lbl in item.AppliedPromotionLabels)
+                                        {
+                                            <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.66rem;">
+                                                <i class="fa-solid fa-tag me-1"></i>@lbl
+                                            </span>
+                                        }
+                                        @if (item.FreeUnitsCount > 0)
+                                        {
+                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.66rem;">
+                                                @item.FreeUnitsCount FREE (LE 0.00)
+                                            </span>
+                                        }
+                                    </div>
                                 </div>
                             </div>
                             
@@ -100,7 +114,8 @@
                                 </div>
                                 <div class="text-end">
                                     <span class="small text-muted d-block" style="font-size: 0.7rem;">الإجمالي</span>
-                                    <span class="fw-bold fs-6 font-monospace" style="color: #630000;" id="line-total-mobile-@key">@item.LineTotal.ToString("N2") EGP</span>
+                                    <span class="small text-muted text-decoration-line-through font-monospace me-1 @(item.PromotionDiscountAmount > 0 ? "" : "d-none")" id="line-orig-mobile-@key">@item.LineTotal.ToString("N2") EGP</span>
+                                    <span class="fw-bold fs-6 font-monospace" style="color: #630000;" id="line-total-mobile-@key">@(item.EffectiveLineTotal == 0m && item.FreeUnitsCount > 0 ? "LE 0.00" : item.EffectiveLineTotal.ToString("N2") + " EGP")</span>
                                 </div>
                             </div>
                         </div>
@@ -155,6 +170,20 @@
                                                             <i class="fa-solid fa-vials me-1"></i>العطور المختارة: @item.SelectedTestersSummary
                                                         </div>
                                                     }
+                                                    <div id="promo-labels-@key" class="mt-1 d-flex flex-wrap gap-1 @(item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0 ? "" : "d-none")">
+                                                        @foreach (var lbl in item.AppliedPromotionLabels)
+                                                        {
+                                                            <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.68rem;">
+                                                                <i class="fa-solid fa-tag me-1"></i>@lbl
+                                                            </span>
+                                                        }
+                                                        @if (item.FreeUnitsCount > 0)
+                                                        {
+                                                            <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.68rem;">
+                                                                @item.FreeUnitsCount FREE (LE 0.00)
+                                                            </span>
+                                                        }
+                                                    </div>
                                                 </div>
                                             </div>
                                         </td>
@@ -171,8 +200,11 @@
                                                 Stock: @item.StockAvailable avail.
                                             </div>
                                         </td>
-                                        <td class="text-end fw-bold text-primary" id="line-total-@key">
-                                            @item.LineTotal.ToString("N2") EGP
+                                        <td class="text-end fw-bold text-primary">
+                                            <div class="small text-muted text-decoration-line-through font-weight-normal @(item.PromotionDiscountAmount > 0 ? "" : "d-none")" id="line-orig-@key">
+                                                @item.LineTotal.ToString("N2") EGP
+                                            </div>
+                                            <span id="line-total-@key">@(item.EffectiveLineTotal == 0m && item.FreeUnitsCount > 0 ? "LE 0.00" : item.EffectiveLineTotal.ToString("N2") + " EGP")</span>
                                         </td>
                                         <td class="text-center">
                                             <button type="button" class="btn btn-sm btn-outline-danger" data-item-name="@item.ProductName" onclick="removeCartItem(@item.ProductId, @sizeIdArg, '@key', this.dataset.itemName)" title="Remove">
@@ -218,13 +250,19 @@
                         </div>
                     </div>
 
+                    <!-- Promotions Savings Row -->
+                    <div class="d-flex justify-content-between mb-2 small text-success @(Model.PromotionDiscountAmount > 0 ? "" : "d-none")" id="cart-promo-discount-row">
+                        <span><i class="fa-solid fa-tags me-1"></i>Promotions Savings:</span>
+                        <span class="fw-bold" id="cart-promo-discount-amount">- @Model.PromotionDiscountAmount.ToString("N2") EGP</span>
+                    </div>
+
                     <!-- Discount Row -->
                     <div class="d-flex justify-content-between mb-2 small text-danger @(Model.DiscountAmount > 0 ? "" : "d-none")" id="cart-discount-row">
                         <span>Privilege Discount:</span>
                         <span class="fw-bold" id="cart-discount-amount">- @Model.DiscountAmount.ToString("N2") EGP</span>
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center mb-2 pt-2 border-top @(Model.DiscountAmount > 0 ? "" : "d-none")" id="summary-after-discount-row">
+                    <div class="d-flex justify-content-between align-items-center mb-2 pt-2 border-top @(Model.PromotionDiscountAmount > 0 || Model.DiscountAmount > 0 ? "" : "d-none")" id="summary-after-discount-row">
                         <span class="fw-bold text-dark">Products After Discount:</span>
                         <span class="fw-bold fs-5" style="color: #630000;" id="summary-grand-total">@Model.GrandTotal.ToString("N2") EGP</span>
                     </div>
@@ -267,6 +305,79 @@
 
 @section Scripts {
 <script>
+    function applyPromotionUiUpdate(data) {
+        if (!data) return;
+
+        if (Array.isArray(data.items)) {
+            data.items.forEach(item => {
+                const k = item.lineKey;
+                const effectiveText = (item.effectiveLineTotal === 0 && item.freeUnitsCount > 0)
+                    ? 'LE 0.00'
+                    : formatEgp(item.effectiveLineTotal);
+
+                const lineEl = document.getElementById(`line-total-${k}`);
+                if (lineEl) lineEl.textContent = effectiveText;
+                const mobileLineEl = document.getElementById(`line-total-mobile-${k}`);
+                if (mobileLineEl) mobileLineEl.textContent = effectiveText;
+
+                const origEl = document.getElementById(`line-orig-${k}`);
+                if (origEl) {
+                    origEl.textContent = formatEgp(item.lineTotal);
+                    origEl.classList.toggle('d-none', !(item.promotionDiscount > 0));
+                }
+                const mobileOrigEl = document.getElementById(`line-orig-mobile-${k}`);
+                if (mobileOrigEl) {
+                    mobileOrigEl.textContent = formatEgp(item.lineTotal);
+                    mobileOrigEl.classList.toggle('d-none', !(item.promotionDiscount > 0));
+                }
+
+                const buildBadgesHtml = (smallPx) => {
+                    let html = '';
+                    (item.labels || []).forEach(lbl => {
+                        const safe = String(lbl).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                        html += `<span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: ${smallPx};"><i class="fa-solid fa-tag me-1"></i>${safe}</span>`;
+                    });
+                    if (item.freeUnitsCount > 0) {
+                        html += `<span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: ${smallPx};">${item.freeUnitsCount} FREE (LE 0.00)</span>`;
+                    }
+                    return html;
+                };
+
+                const deskLabels = document.getElementById(`promo-labels-${k}`);
+                if (deskLabels) {
+                    deskLabels.innerHTML = buildBadgesHtml('0.68rem');
+                    deskLabels.classList.toggle('d-none', !(item.labels?.length > 0 || item.freeUnitsCount > 0));
+                }
+                const mobLabels = document.getElementById(`promo-labels-mobile-${k}`);
+                if (mobLabels) {
+                    mobLabels.innerHTML = buildBadgesHtml('0.66rem');
+                    mobLabels.classList.toggle('d-none', !(item.labels?.length > 0 || item.freeUnitsCount > 0));
+                }
+            });
+        }
+
+        const promoRow = document.getElementById('cart-promo-discount-row');
+        const promoAmt = document.getElementById('cart-promo-discount-amount');
+        const promoVal = data.promotionDiscount || 0;
+        if (promoRow && promoAmt) {
+            promoAmt.textContent = '- ' + formatEgp(promoVal);
+            promoRow.classList.toggle('d-none', !(promoVal > 0));
+        }
+
+        const couponVal = data.couponDiscount !== undefined ? data.couponDiscount : (data.discountAmount || 0);
+        const discountRowEl = document.getElementById('cart-discount-row');
+        const discountAmtEl = document.getElementById('cart-discount-amount');
+        if (discountRowEl && discountAmtEl && data.couponDiscount !== undefined) {
+            discountAmtEl.textContent = '- ' + formatEgp(couponVal);
+            discountRowEl.classList.toggle('d-none', !(couponVal > 0));
+        }
+
+        const afterRow = document.getElementById('summary-after-discount-row');
+        if (afterRow) {
+            afterRow.classList.toggle('d-none', !(promoVal > 0 || couponVal > 0));
+        }
+    }
+
     function formatEgp(val) {
         return (val || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' EGP';
     }
@@ -321,6 +432,7 @@
                     if (taxEl) taxEl.textContent = formatEgp(data.tax);
                     const grandTotalEl = document.getElementById('summary-grand-total');
                     if (grandTotalEl) grandTotalEl.textContent = formatEgp(data.grandTotal);
+                    applyPromotionUiUpdate(data);
 
                     // Update badge
                     const badge = document.getElementById('cart-item-count');
@@ -403,6 +515,7 @@
                     if (taxEl2) taxEl2.textContent = formatEgp(data.tax);
                     const grandTotalEl2 = document.getElementById('summary-grand-total');
                     if (grandTotalEl2) grandTotalEl2.textContent = formatEgp(data.grandTotal);
+                    applyPromotionUiUpdate(data);
 
                     const badge = document.getElementById('cart-item-count');
                     if (badge) badge.textContent = data.totalCount;

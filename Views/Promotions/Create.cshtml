@@ -1,0 +1,51 @@
+@model Stockify.ViewModels.Promotions.PromotionFormViewModel
+@{
+    ViewData["Title"] = "Create Promotion";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h3 class="fw-bold text-dark mb-1"><i class="fa-solid fa-plus-circle text-primary me-2"></i>Create Promotion</h3>
+        <p class="text-muted mb-0 small">Configure a new automatic promotion for the ROVEN storefront.</p>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary rounded-pill px-3">Back to List</a>
+</div>
+
+<form asp-action="Create" method="post">
+    @Html.AntiForgeryToken()
+    <partial name="_PromotionFormPartial" model="Model" />
+    <div class="mt-4 d-flex gap-2">
+        <button type="submit" class="btn btn-primary rounded-pill px-4 fw-semibold">
+            <i class="fa-solid fa-check me-1"></i>Save Promotion
+        </button>
+        <a asp-action="Index" class="btn btn-outline-secondary rounded-pill px-4">Cancel</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const typeSel = document.getElementById('promoTypeSelect');
+            const pctGroup = document.getElementById('discountPctGroup');
+            const allSwitch = document.getElementById('applyToAllSwitch');
+            const exclBox = document.getElementById('excludedProductsBox');
+            const inclBox = document.getElementById('selectedProductsBox');
+
+            function syncType() {
+                const v = typeSel?.value;
+                const isFree = (v === 'Buy1Get1Free' || v === 'Buy2Get1Free' || v === '3' || v === '4');
+                if (pctGroup) pctGroup.classList.toggle('d-none', isFree);
+            }
+            function syncScope() {
+                const all = allSwitch?.checked;
+                if (exclBox) exclBox.classList.toggle('d-none', !all);
+                if (inclBox) inclBox.classList.toggle('d-none', all);
+            }
+            typeSel?.addEventListener('change', syncType);
+            allSwitch?.addEventListener('change', syncScope);
+            syncType();
+            syncScope();
+        })();
+    </script>
+}

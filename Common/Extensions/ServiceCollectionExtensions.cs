@@ -13,6 +13,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ICustomerService, CustomerService>();
         services.AddScoped<IInventoryService, InventoryService>();
         services.AddScoped<IOrderService, OrderService>();
+        services.AddScoped<IPromotionCalculationService, PromotionCalculationService>();
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IImageStorageService, CloudinaryImageStorageService>();
         services.AddScoped<IStoreCacheService, StoreCacheService>();

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Stockify.Data;
 using Stockify.Models.Entities;
 using Stockify.Models.Enums;
+using Stockify.Services.Interfaces;
 using Stockify.ViewModels.Store;
 
 namespace Stockify.Controllers;
@@ -14,31 +15,42 @@ public class CartController : Controller
     private const string CartSessionKey = "Stockify_Cart";
     private readonly ApplicationDbContext _context;
     private readonly IAntiforgery _antiforgery;
+    private readonly IPromotionCalculationService _promotionService;
 
-    public CartController(ApplicationDbContext context, IAntiforgery antiforgery)
+    public CartController(
+        ApplicationDbContext context,
+        IAntiforgery antiforgery,
+        IPromotionCalculationService promotionService)
     {
         _context = context;
         _antiforgery = antiforgery;
+        _promotionService = promotionService;
     }
 
     // GET: /Cart
-    public IActionResult Index()
+    public async Task<IActionResult> Index()
     {
         var cart = GetCartFromSession();
+        await _promotionService.RecalculateCartAsync(cart);
+        SaveCartToSession(cart);
         return View(cart);
     }
 
     // GET: /Cart/GetCartSummary (used for header badge, quick cart, and syncing fresh anti-forgery tokens)
     [HttpGet]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public IActionResult GetCartSummary()
+    public async Task<IActionResult> GetCartSummary()
     {
         var cart = GetCartFromSession();
+        await _promotionService.RecalculateCartAsync(cart);
+        SaveCartToSession(cart);
         var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
         return Json(new
         {
             count = cart.TotalItemCount,
             subtotal = cart.Subtotal,
+            promotionDiscount = cart.PromotionDiscountAmount,
+            subtotalAfterPromotions = cart.SubtotalAfterPromotions,
             tax = cart.Tax,
             grandTotal = cart.GrandTotal,
             csrfToken = tokens.RequestToken
@@ -170,6 +182,7 @@ public class CartController : Controller
             });
         }
 
+        await _promotionService.RecalculateCartAsync(cart);
         SaveCartToSession(cart);
 
         var displayTitle = string.IsNullOrWhiteSpace(resolvedSizeLabel)
@@ -351,16 +364,9 @@ public class CartController : Controller
         if (quantity <= 0)
         {
             cart.Items.Remove(item);
+            await _promotionService.RecalculateCartAsync(cart);
             SaveCartToSession(cart);
-            return Json(new
-            {
-                success = true,
-                removed = true,
-                totalCount = cart.TotalItemCount,
-                subtotal = cart.Subtotal,
-                tax = cart.Tax,
-                grandTotal = cart.GrandTotal
-            });
+            return Json(BuildCartMutationPayload(cart, removed: true, itemTotal: 0m));
         }
 
         var product = await _context.Products
@@ -409,24 +415,16 @@ public class CartController : Controller
             item.StockAvailable = product.StockQuantity;
         }
 
+        await _promotionService.RecalculateCartAsync(cart);
         SaveCartToSession(cart);
 
-        return Json(new
-        {
-            success = true,
-            removed = false,
-            itemTotal = item.LineTotal,
-            totalCount = cart.TotalItemCount,
-            subtotal = cart.Subtotal,
-            tax = cart.Tax,
-            grandTotal = cart.GrandTotal
-        });
+        return Json(BuildCartMutationPayload(cart, removed: false, itemTotal: item.EffectiveLineTotal));
     }
 
     // POST: /Cart/RemoveFromCart
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult RemoveFromCart(int productId, int? sizeId = null, string? lineKey = null)
+    public async Task<IActionResult> RemoveFromCart(int productId, int? sizeId = null, string? lineKey = null)
     {
         var cart = GetCartFromSession();
         var item = !string.IsNullOrWhiteSpace(lineKey)
@@ -436,17 +434,11 @@ public class CartController : Controller
         if (item != null)
         {
             cart.Items.Remove(item);
+            await _promotionService.RecalculateCartAsync(cart);
             SaveCartToSession(cart);
         }
 
-        return Json(new
-        {
-            success = true,
-            totalCount = cart.TotalItemCount,
-            subtotal = cart.Subtotal,
-            tax = cart.Tax,
-            grandTotal = cart.GrandTotal
-        });
+        return Json(BuildCartMutationPayload(cart, removed: true, itemTotal: 0m));
     }
 
     // POST: /Cart/ClearCart
@@ -504,7 +496,9 @@ public class CartController : Controller
             return Json(new { success = false, message = "تم استنفاد الحد الأقصى لاستخدام هذا الكوبون." });
         }
 
-        if (coupon.MinimumOrderAmount.HasValue && cart.Subtotal < coupon.MinimumOrderAmount.Value)
+        await _promotionService.RecalculateCartAsync(cart);
+
+        if (coupon.MinimumOrderAmount.HasValue && cart.SubtotalAfterPromotions < coupon.MinimumOrderAmount.Value)
         {
             return Json(new { success = false, message = $"الحد الأدنى للطلب لتطبيق الكوبون هو {coupon.MinimumOrderAmount.Value:N2} ج.م." });
         }
@@ -512,15 +506,16 @@ public class CartController : Controller
         decimal discount = 0;
         if (coupon.DiscountType == CouponDiscountType.Percentage)
         {
-            discount = Math.Round((cart.Subtotal * coupon.DiscountValue) / 100m, 2);
+            discount = Math.Round((cart.SubtotalAfterPromotions * coupon.DiscountValue) / 100m, 2, MidpointRounding.AwayFromZero);
             if (coupon.MaxDiscountAmount.HasValue && discount > coupon.MaxDiscountAmount.Value)
             {
                 discount = coupon.MaxDiscountAmount.Value;
             }
+            discount = Math.Min(cart.SubtotalAfterPromotions, discount);
         }
         else
         {
-            discount = Math.Min(cart.Subtotal, coupon.DiscountValue);
+            discount = Math.Min(cart.SubtotalAfterPromotions, coupon.DiscountValue);
         }
 
         cart.AppliedCouponCode = coupon.Code;
@@ -533,6 +528,8 @@ public class CartController : Controller
             code = coupon.Code,
             discountAmount = discount,
             subtotal = cart.Subtotal,
+            promotionDiscount = cart.PromotionDiscountAmount,
+            subtotalAfterPromotions = cart.SubtotalAfterPromotions,
             grandTotal = cart.GrandTotal,
             message = $"تم تطبيق خصم الكوبون '{coupon.Code}' بقيمة {discount:N2} ج.م بنجاح!"
         });
@@ -541,21 +538,50 @@ public class CartController : Controller
     // POST: /Cart/RemoveCoupon
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public IActionResult RemoveCoupon()
+    public async Task<IActionResult> RemoveCoupon()
     {
         var cart = GetCartFromSession();
         cart.AppliedCouponCode = null;
         cart.DiscountAmount = 0m;
+        await _promotionService.RecalculateCartAsync(cart);
         SaveCartToSession(cart);
 
         return Json(new
         {
             success = true,
             subtotal = cart.Subtotal,
+            promotionDiscount = cart.PromotionDiscountAmount,
+            subtotalAfterPromotions = cart.SubtotalAfterPromotions,
             grandTotal = cart.GrandTotal,
             message = "تم إلغاء الكوبون."
         });
     }
+
+    private static object BuildCartMutationPayload(CartViewModel cart, bool removed, decimal itemTotal) => new
+    {
+        success = true,
+        removed,
+        itemTotal,
+        totalCount = cart.TotalItemCount,
+        subtotal = cart.Subtotal,
+        promotionDiscount = cart.PromotionDiscountAmount,
+        subtotalAfterPromotions = cart.SubtotalAfterPromotions,
+        couponCode = cart.AppliedCouponCode,
+        couponDiscount = cart.DiscountAmount,
+        tax = cart.Tax,
+        grandTotal = cart.GrandTotal,
+        appliedPromotions = cart.AppliedPromotions,
+        items = cart.Items.Select(i => new
+        {
+            lineKey = i.LineKey,
+            unitPrice = i.UnitPrice,
+            lineTotal = i.LineTotal,
+            promotionDiscount = i.PromotionDiscountAmount,
+            effectiveLineTotal = i.EffectiveLineTotal,
+            freeUnitsCount = i.FreeUnitsCount,
+            labels = i.AppliedPromotionLabels
+        })
+    };
 
     // Session Helpers
     private CartViewModel GetCartFromSession()

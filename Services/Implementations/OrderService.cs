@@ -13,17 +13,20 @@ public class OrderService : IOrderService
     private readonly ILogger<OrderService> _logger;
     private readonly IStoreCacheService _storeCacheService;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IPromotionCalculationService _promotionCalculationService;
 
     public OrderService(
         ApplicationDbContext context,
         ILogger<OrderService> logger,
         IStoreCacheService storeCacheService,
-        IServiceScopeFactory scopeFactory)
+        IServiceScopeFactory scopeFactory,
+        IPromotionCalculationService promotionCalculationService)
     {
         _context = context;
         _logger = logger;
         _storeCacheService = storeCacheService;
         _scopeFactory = scopeFactory;
+        _promotionCalculationService = promotionCalculationService;
     }
 
     private static (int? SizeId, string? SizeLabel, decimal UnitCost, decimal UnitProfit, decimal UnitPrice) ResolveLinePricing(
@@ -319,11 +322,57 @@ public class OrderService : IOrderService
                     .Where(o => prodIds.Contains(o.ProductId) && o.IsActive)
                     .ToDictionaryAsync(o => o.ProductId, o => o.OfferPrice);
 
-                decimal subtotal = 0;
+                static string BuildLineKey(CreateOrderItemRequest l, int? resolvedSizeId)
+                {
+                    var testersKey = (l.SelectedTesterProductIds != null && l.SelectedTesterProductIds.Any())
+                        ? string.Join("-", l.SelectedTesterProductIds.OrderBy(x => x))
+                        : string.Empty;
+                    return string.IsNullOrEmpty(testersKey)
+                        ? $"{l.ProductId}_{resolvedSizeId ?? 0}"
+                        : $"{l.ProductId}_{resolvedSizeId ?? 0}_{testersKey}";
+                }
+
+                var resolvedLineInfos = new List<(CreateOrderItemRequest Line, string LineKey, (int? SizeId, string? SizeLabel, decimal UnitCost, decimal UnitProfit, decimal UnitPrice) Pricing, bool IsHomeOfferPriced)>();
+                decimal subtotalBeforePromotions = 0m;
+
                 foreach (var line in consolidatedLines)
                 {
-                    var pricing = ResolveLinePricing(products[line.ProductId], line.ProductSizeId, activeOffers);
-                    subtotal += pricing.UnitPrice * line.Quantity;
+                    var prod = products[line.ProductId];
+                    var pricing = ResolveLinePricing(prod, line.ProductSizeId, activeOffers);
+                    var matchedSize = pricing.SizeId.HasValue
+                        ? prod.ProductSizes.FirstOrDefault(s => s.Id == pricing.SizeId.Value)
+                        : null;
+                    bool isHomeOfferPriced = (matchedSize == null || matchedSize.IsDefault)
+                        && activeOffers.TryGetValue(prod.Id, out var activeOfferPrice)
+                        && activeOfferPrice > 0m;
+
+                    var lineKey = BuildLineKey(line, pricing.SizeId);
+                    resolvedLineInfos.Add((line, lineKey, pricing, isHomeOfferPriced));
+                    subtotalBeforePromotions += pricing.UnitPrice * line.Quantity;
+                }
+
+                PromotionCalculationResult? promoResult = null;
+                decimal promotionDiscountAmount = 0m;
+                decimal subtotal = subtotalBeforePromotions;
+
+                if (request.ApplyPromotions)
+                {
+                    var promoRequest = new PromotionCalculationRequest
+                    {
+                        Lines = resolvedLineInfos.Select(info => new PromotionLineInput
+                        {
+                            LineKey = info.LineKey,
+                            ProductId = info.Line.ProductId,
+                            ProductSizeId = info.Pricing.SizeId,
+                            UnitPrice = info.Pricing.UnitPrice,
+                            Quantity = info.Line.Quantity,
+                            IsHomeOfferPriced = info.IsHomeOfferPriced
+                        }).ToList()
+                    };
+
+                    promoResult = await _promotionCalculationService.CalculateAsync(promoRequest);
+                    promotionDiscountAmount = promoResult.TotalPromotionDiscount;
+                    subtotal = promoResult.SubtotalAfterPromotions;
                 }
 
                 // Apply Coupon if supplied
@@ -421,6 +470,7 @@ public class OrderService : IOrderService
                     CouponId = appliedCouponId,
                     CouponCode = appliedCouponCode,
                     DiscountAmount = discountAmount,
+                    PromotionDiscountAmount = promotionDiscountAmount,
                     ShippingFee = request.ShippingFee,
                     TotalAmount = grandTotal
                 };
@@ -428,11 +478,43 @@ public class OrderService : IOrderService
                 _context.Orders.Add(order);
                 await _context.SaveChangesAsync();
 
-                // 6. Create Order Items & Ledger Audit Trail (InventoryTransaction)
-                foreach (var line in consolidatedLines)
+                if (promoResult != null && promoResult.AppliedPromotions.Any())
                 {
+                    foreach (var ap in promoResult.AppliedPromotions)
+                    {
+                        _context.OrderPromotions.Add(new OrderPromotion
+                        {
+                            OrderId = order.Id,
+                            PromotionId = ap.PromotionId,
+                            PromotionName = ap.PromotionName,
+                            CustomerLabel = ap.CustomerLabel,
+                            PromotionType = ap.PromotionType,
+                            DiscountPercentage = ap.DiscountPercentage,
+                            Priority = ap.Priority,
+                            TotalDiscountAmount = ap.TotalDiscountAmount,
+                            FreeUnitsGranted = ap.FreeUnitsGranted,
+                            QualifiedGroupsCount = ap.QualifiedGroupsCount,
+                            AppliedAt = DateTime.UtcNow
+                        });
+                    }
+                }
+
+                // 6. Create Order Items & Ledger Audit Trail (InventoryTransaction)
+                foreach (var info in resolvedLineInfos)
+                {
+                    var line = info.Line;
                     var prod = products[line.ProductId];
-                    var pricing = ResolveLinePricing(prod, line.ProductSizeId, activeOffers);
+                    var pricing = info.Pricing;
+
+                    PromotionLineResult? linePromo = null;
+                    promoResult?.Lines.TryGetValue(info.LineKey, out linePromo);
+
+                    var itemPromoDiscount = linePromo?.TotalDiscountAmount ?? 0m;
+                    var finalLineTotal = linePromo?.FinalLineTotal ?? (pricing.UnitPrice * line.Quantity);
+                    var effectiveUnitPrice = line.Quantity > 0
+                        ? Math.Round(finalLineTotal / line.Quantity, 2, MidpointRounding.AwayFromZero)
+                        : pricing.UnitPrice;
+                    var effectiveUnitProfit = Math.Round(effectiveUnitPrice - pricing.UnitCost, 2, MidpointRounding.AwayFromZero);
 
                     var orderItem = new OrderItem
                     {
@@ -443,9 +525,38 @@ public class OrderService : IOrderService
                         SelectedTestersSummary = line.SelectedTestersSummary,
                         Quantity = line.Quantity,
                         UnitCost = pricing.UnitCost,
-                        UnitProfit = pricing.UnitProfit,
-                        UnitPrice = pricing.UnitPrice
+                        UnitProfit = effectiveUnitProfit,
+                        OriginalUnitPrice = pricing.UnitPrice,
+                        PromotionDiscountAmount = itemPromoDiscount,
+                        UnitPrice = effectiveUnitPrice
                     };
+
+                    if (linePromo != null)
+                    {
+                        foreach (var unit in linePromo.Units)
+                        {
+                            foreach (var alloc in unit.Allocations)
+                            {
+                                orderItem.ItemPromotions.Add(new OrderItemPromotion
+                                {
+                                    PromotionId = alloc.PromotionId,
+                                    PromotionName = alloc.PromotionName,
+                                    CustomerLabel = alloc.CustomerLabel,
+                                    PromotionType = alloc.PromotionType,
+                                    Priority = alloc.Priority,
+                                    UnitIndex = alloc.UnitIndex,
+                                    OriginalUnitPrice = alloc.OriginalUnitPrice,
+                                    AppliedDiscountPercentage = alloc.AppliedDiscountPercentage,
+                                    DiscountAmount = alloc.DiscountAmount,
+                                    FinalUnitPrice = alloc.FinalUnitPriceAfterStep,
+                                    ParticipatedInPromotion = alloc.ParticipatedInPromotion,
+                                    QualifiedForPromotion = alloc.QualifiedForPromotion,
+                                    IsFreeItem = alloc.IsFreeItem
+                                });
+                            }
+                        }
+                    }
+
                     _context.OrderItems.Add(orderItem);
 
                     var sizeTag = string.IsNullOrWhiteSpace(pricing.SizeLabel) ? "" : $" [{pricing.SizeLabel}]";

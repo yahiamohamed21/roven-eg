@@ -34,8 +34,12 @@ public class Order
     public decimal DiscountAmount { get; set; } = 0;
 
     [Column(TypeName = "decimal(18,2)")]
+    public decimal PromotionDiscountAmount { get; set; } = 0;
+
+    [Column(TypeName = "decimal(18,2)")]
     public decimal ShippingFee { get; set; } = 0;
 
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();
+    public ICollection<OrderPromotion> OrderPromotions { get; set; } = new List<OrderPromotion>();
     public ICollection<InventoryTransaction> InventoryTransactions { get; set; } = new List<InventoryTransaction>();
 }

@@ -27,6 +27,7 @@ public class CreateOrderRequest
     public decimal ShippingFee { get; set; } = 0;
     public string PaymentMethod { get; set; } = "Cash on Delivery";
     public string? UserId { get; set; }
+    public bool ApplyPromotions { get; set; } = false;
     public List<CreateOrderItemRequest> Items { get; set; } = new();
 }
 

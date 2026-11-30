@@ -177,6 +177,15 @@ public class StoreProductSizeViewModel
     public bool IsDefault { get; set; }
 }
 
+public class CartAppliedPromotionViewModel
+{
+    public int PromotionId { get; set; }
+    public string PromotionName { get; set; } = string.Empty;
+    public string CustomerLabel { get; set; } = string.Empty;
+    public decimal TotalDiscountAmount { get; set; }
+    public int FreeUnitsGranted { get; set; }
+}
+
 public class CartItemViewModel
 {
     public int ProductId { get; set; }
@@ -190,21 +199,29 @@ public class CartItemViewModel
     public int Quantity { get; set; }
     public int StockAvailable { get; set; }
     public string? ImageUrl { get; set; }
+    public bool IsHomeOfferPriced { get; set; } = false;
+    public decimal PromotionDiscountAmount { get; set; } = 0m;
+    public int FreeUnitsCount { get; set; } = 0;
+    public List<string> AppliedPromotionLabels { get; set; } = new();
     public string LineKey => SelectedTesterProductIds != null && SelectedTesterProductIds.Any()
         ? $"{ProductId}_{ProductSizeId ?? 0}_{string.Join("-", SelectedTesterProductIds)}"
         : $"{ProductId}_{ProductSizeId ?? 0}";
     public decimal LineTotal => UnitPrice * Quantity;
+    public decimal EffectiveLineTotal => Math.Max(0m, LineTotal - PromotionDiscountAmount);
 }
 
 public class CartViewModel
 {
     public List<CartItemViewModel> Items { get; set; } = new();
     public decimal Subtotal => Items.Sum(i => i.LineTotal);
+    public decimal PromotionDiscountAmount { get; set; } = 0m;
+    public decimal SubtotalAfterPromotions => Math.Max(0m, Subtotal - PromotionDiscountAmount);
+    public List<CartAppliedPromotionViewModel> AppliedPromotions { get; set; } = new();
     public string? AppliedCouponCode { get; set; }
     public decimal DiscountAmount { get; set; } = 0m;
     public decimal Tax => 0m; // Zero VAT policy across store
     public decimal ShippingFee { get; set; } = 0m;
-    public decimal GrandTotal => Math.Max(0m, Subtotal - DiscountAmount + ShippingFee);
+    public decimal GrandTotal => Math.Max(0m, SubtotalAfterPromotions - DiscountAmount + ShippingFee);
     public int TotalItemCount => Items.Sum(i => i.Quantity);
 }
 

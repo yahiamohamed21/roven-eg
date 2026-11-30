@@ -1,0 +1,132 @@
+@model Stockify.ViewModels.Promotions.PromotionFormViewModel
+@using Stockify.Models.Enums
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card border-0 shadow-sm p-4">
+            <h5 class="fw-bold mb-3">Promotion Details</h5>
+
+            <div class="mb-3">
+                <label asp-for="Name" class="form-label fw-semibold">Internal Promotion Name</label>
+                <input asp-for="Name" class="form-control" placeholder="e.g. Winter Buy 2 Get 1 Free" />
+                <span asp-validation-for="Name" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="CustomerLabel" class="form-label fw-semibold">Customer-Facing Label</label>
+                <input asp-for="CustomerLabel" class="form-control" placeholder="e.g. BUY 2 GET 1 FREE" />
+                <div class="form-text">Displayed in the shopping cart &amp; checkout under qualifying items.</div>
+                <span asp-validation-for="CustomerLabel" class="text-danger small"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="Description" class="form-label fw-semibold">Description (Optional)</label>
+                <textarea asp-for="Description" class="form-control" rows="2" placeholder="Admin notes about this campaign..."></textarea>
+                <span asp-validation-for="Description" class="text-danger small"></span>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-7">
+                    <label asp-for="Type" class="form-label fw-semibold">Promotion Type</label>
+                    <select asp-for="Type" class="form-select" id="promoTypeSelect">
+                        <option value="@PromotionType.SingleProductPercentage">1. Single Product % Discount</option>
+                        <option value="@PromotionType.Buy1GetSecondPercentage">2. Buy 1 Get 2nd at % Discount</option>
+                        <option value="@PromotionType.Buy1Get1Free">3. Buy 1 Get 1 Free (Cheapest Free)</option>
+                        <option value="@PromotionType.Buy2Get1Free">4. Buy 2 Get 1 Free (Cheapest Free)</option>
+                    </select>
+                </div>
+                <div class="col-md-5" id="discountPctGroup">
+                    <label asp-for="DiscountPercentage" class="form-label fw-semibold">Discount Percentage (%)</label>
+                    <input asp-for="DiscountPercentage" type="number" step="0.01" min="0" max="100" class="form-control" />
+                    <span asp-validation-for="DiscountPercentage" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-md-4">
+                    <label asp-for="Priority" class="form-label fw-semibold">Priority (Lower runs first)</label>
+                    <input asp-for="Priority" type="number" min="1" max="9999" class="form-control" />
+                    <span asp-validation-for="Priority" class="text-danger small"></span>
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="StartDate" class="form-label fw-semibold">Start Date (UTC)</label>
+                    <input asp-for="StartDate" type="datetime-local" class="form-control" value="@(Model.StartDate?.ToString("yyyy-MM-ddTHH:mm"))" />
+                </div>
+                <div class="col-md-4">
+                    <label asp-for="EndDate" class="form-label fw-semibold">End Date (UTC)</label>
+                    <input asp-for="EndDate" type="datetime-local" class="form-control" value="@(Model.EndDate?.ToString("yyyy-MM-ddTHH:mm"))" />
+                    <span asp-validation-for="EndDate" class="text-danger small"></span>
+                </div>
+            </div>
+
+            <div class="row g-3 pt-2 border-top">
+                <div class="col-sm-4">
+                    <div class="form-check form-switch">
+                        <input asp-for="IsActive" class="form-check-input" type="checkbox" />
+                        <label asp-for="IsActive" class="form-check-label fw-semibold">Active</label>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="form-check form-switch">
+                        <input asp-for="IsRepeatable" class="form-check-input" type="checkbox" />
+                        <label asp-for="IsRepeatable" class="form-check-label fw-semibold">Repeatable</label>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="form-check form-switch">
+                        <input asp-for="IsStackable" class="form-check-input" type="checkbox" />
+                        <label asp-for="IsStackable" class="form-check-label fw-semibold">Stackable</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-lg-5">
+        <div class="card border-0 shadow-sm p-4">
+            <h5 class="fw-bold mb-3">Product Scope</h5>
+
+            <div class="form-check form-switch mb-3">
+                <input asp-for="ApplyToAllProducts" class="form-check-input" type="checkbox" id="applyToAllSwitch" />
+                <label asp-for="ApplyToAllProducts" class="form-check-label fw-semibold">Apply to All Products (Default)</label>
+            </div>
+
+            <div id="excludedProductsBox" class="@(Model.ApplyToAllProducts ? "" : "d-none")">
+                <label class="form-label small fw-semibold text-muted">Optional: Exclude Specific Products</label>
+                <div class="border rounded-3 p-2" style="max-height: 300px; overflow-y: auto;">
+                    @foreach (var prod in Model.AvailableProducts)
+                    {
+                        var isChecked = Model.ExcludedProductIds.Contains(prod.Id);
+                        <div class="form-check py-1 border-bottom">
+                            <input class="form-check-input" type="checkbox" name="ExcludedProductIds" value="@prod.Id" id="excl_@prod.Id" @(isChecked ? "checked" : "") />
+                            <label class="form-check-label small d-flex justify-content-between" for="excl_@prod.Id">
+                                <span>@prod.Name <span class="text-muted">(@prod.Sku)</span></span>
+                                <span class="font-monospace text-muted">@prod.Price.ToString("N0") EGP</span>
+                            </label>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div id="selectedProductsBox" class="@(Model.ApplyToAllProducts ? "d-none" : "")">
+                <label class="form-label small fw-semibold text-muted">Select Included Products</label>
+                <span asp-validation-for="SelectedProductIds" class="text-danger small d-block mb-1"></span>
+                <div class="border rounded-3 p-2" style="max-height: 300px; overflow-y: auto;">
+                    @foreach (var prod in Model.AvailableProducts)
+                    {
+                        var isChecked = Model.SelectedProductIds.Contains(prod.Id);
+                        <div class="form-check py-1 border-bottom">
+                            <input class="form-check-input" type="checkbox" name="SelectedProductIds" value="@prod.Id" id="incl_@prod.Id" @(isChecked ? "checked" : "") />
+                            <label class="form-check-label small d-flex justify-content-between" for="incl_@prod.Id">
+                                <span>@prod.Name <span class="text-muted">(@prod.Sku)</span></span>
+                                <span class="font-monospace text-muted">@prod.Price.ToString("N0") EGP</span>
+                            </label>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

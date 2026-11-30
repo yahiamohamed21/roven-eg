@@ -29,7 +29,15 @@ public class OrderItem
     public decimal UnitProfit { get; set; } = 0m;
 
     [Column(TypeName = "decimal(18,2)")]
+    public decimal OriginalUnitPrice { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal PromotionDiscountAmount { get; set; } = 0m;
+
+    [Column(TypeName = "decimal(18,2)")]
     public decimal UnitPrice { get; set; }
+
+    public ICollection<OrderItemPromotion> ItemPromotions { get; set; } = new List<OrderItemPromotion>();
 
     [NotMapped]
     public decimal TotalPrice => Quantity * UnitPrice;

@@ -31,6 +31,12 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<MediaDeletionJob> MediaDeletionJobs => Set<MediaDeletionJob>();
     public DbSet<HomeFaqItem> HomeFaqItems => Set<HomeFaqItem>();
 
+    // Advanced Promotions & Offers Engine
+    public DbSet<Promotion> Promotions => Set<Promotion>();
+    public DbSet<PromotionProduct> PromotionProducts => Set<PromotionProduct>();
+    public DbSet<OrderPromotion> OrderPromotions => Set<OrderPromotion>();
+    public DbSet<OrderItemPromotion> OrderItemPromotions => Set<OrderItemPromotion>();
+
     // Fragrance Discovery (Find Your Scent)
     public DbSet<FragranceNote> FragranceNotes => Set<FragranceNote>();
     public DbSet<FragranceNoteQuickPick> FragranceNoteQuickPicks => Set<FragranceNoteQuickPick>();
@@ -244,6 +250,61 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             b.HasIndex(e => e.Cursor);
             b.HasIndex(e => e.TimestampUtc);
             b.HasIndex(e => new { e.EntityType, e.EntitySyncKey });
+        });
+
+        builder.Entity<Promotion>(b =>
+        {
+            b.Property(p => p.DiscountPercentage).HasPrecision(5, 2);
+            b.HasIndex(p => new { p.IsActive, p.Priority });
+            b.HasIndex(p => new { p.StartDate, p.EndDate });
+        });
+
+        builder.Entity<PromotionProduct>(b =>
+        {
+            b.HasOne(pp => pp.Promotion)
+             .WithMany(p => p.PromotionProducts)
+             .HasForeignKey(pp => pp.PromotionId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(pp => pp.Product)
+             .WithMany()
+             .HasForeignKey(pp => pp.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasIndex(pp => new { pp.PromotionId, pp.ProductId }).IsUnique();
+        });
+
+        builder.Entity<OrderPromotion>(b =>
+        {
+            b.Property(op => op.DiscountPercentage).HasPrecision(5, 2);
+            b.Property(op => op.TotalDiscountAmount).HasPrecision(18, 2);
+
+            b.HasOne(op => op.Order)
+             .WithMany(o => o.OrderPromotions)
+             .HasForeignKey(op => op.OrderId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasOne(op => op.Promotion)
+             .WithMany(p => p.OrderPromotions)
+             .HasForeignKey(op => op.PromotionId)
+             .OnDelete(DeleteBehavior.SetNull);
+
+            b.HasIndex(op => op.OrderId);
+        });
+
+        builder.Entity<OrderItemPromotion>(b =>
+        {
+            b.Property(oip => oip.OriginalUnitPrice).HasPrecision(18, 2);
+            b.Property(oip => oip.AppliedDiscountPercentage).HasPrecision(5, 2);
+            b.Property(oip => oip.DiscountAmount).HasPrecision(18, 2);
+            b.Property(oip => oip.FinalUnitPrice).HasPrecision(18, 2);
+
+            b.HasOne(oip => oip.OrderItem)
+             .WithMany(oi => oi.ItemPromotions)
+             .HasForeignKey(oip => oip.OrderItemId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            b.HasIndex(oip => oip.OrderItemId);
         });
 
         // Discovers and applies all IEntityTypeConfiguration classes

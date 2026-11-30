@@ -19,6 +19,7 @@ public class CheckoutController : Controller
 
     private readonly ApplicationDbContext _context;
     private readonly IOrderService _orderService;
+    private readonly IPromotionCalculationService _promotionService;
     private readonly ILogger<CheckoutController> _logger;
 
     private static string NormalizePhone(string? phone)
@@ -76,10 +77,12 @@ public class CheckoutController : Controller
     public CheckoutController(
         ApplicationDbContext context,
         IOrderService orderService,
+        IPromotionCalculationService promotionService,
         ILogger<CheckoutController> logger)
     {
         _context = context;
         _orderService = orderService;
+        _promotionService = promotionService;
         _logger = logger;
     }
 
@@ -91,6 +94,8 @@ public class CheckoutController : Controller
         {
             return RedirectToAction("Index", "Store");
         }
+
+        await RefreshCartPromotionsAsync(cart);
 
         var govs = await _context.Governorates
             .Where(g => g.IsActive)
@@ -163,6 +168,7 @@ public class CheckoutController : Controller
                 OrderNotes = model.OrderNotes?.Trim(),
                 CouponCode = model.CouponCode ?? cart.AppliedCouponCode,
                 PaymentMethod = model.PaymentMethod ?? "Cash on Delivery",
+                ApplyPromotions = true,
                 Items = cart.Items.Select(i => new CreateOrderItemRequest
                 {
                     ProductId = i.ProductId,
@@ -345,6 +351,13 @@ public class CheckoutController : Controller
         }
 
         return View(order);
+    }
+
+    private async Task RefreshCartPromotionsAsync(CartViewModel cart)
+    {
+        await _promotionService.RecalculateCartAsync(cart);
+        var json = JsonSerializer.Serialize(cart);
+        HttpContext.Session.SetString(CartSessionKey, json);
     }
 
     private CartViewModel GetCartFromSession()

@@ -263,7 +263,7 @@
                 }
 
                 <!-- 4. Sales, CRM & Loyalty -->
-                @if (User.HasPermission(Permissions.Customers) || User.HasPermission(Permissions.Coupons))
+                @if (User.HasPermission(Permissions.Customers) || User.HasPermission(Permissions.Coupons) || User.HasPermission(Permissions.Promotions))
                 {
                     <div class="sidebar-section-title">Sales & CRM</div>
                     @if (User.HasPermission(Permissions.Customers))
@@ -278,6 +278,13 @@
                         <a class="nav-link @(currentController == "Coupons" ? "active" : "")" asp-controller="Coupons" asp-action="Index">
                             <i class="fa-solid fa-ticket"></i>
                             <span>Coupons &amp; Discounts</span>
+                        </a>
+                    }
+                    @if (User.HasPermission(Permissions.Promotions))
+                    {
+                        <a class="nav-link @(currentController == "Promotions" ? "active" : "")" asp-controller="Promotions" asp-action="Index">
+                            <i class="fa-solid fa-tags"></i>
+                            <span>Promotions &amp; Offers</span>
                         </a>
                     }
                 }

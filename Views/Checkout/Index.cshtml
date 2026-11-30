@@ -317,10 +317,31 @@
                                             <i class="fa-solid fa-vials me-1"></i>تيسترات: @item.SelectedTestersSummary
                                         </div>
                                     }
+                                    @if (item.AppliedPromotionLabels.Any() || item.FreeUnitsCount > 0)
+                                    {
+                                        <div class="d-flex flex-wrap gap-1 mt-0.5">
+                                            @foreach (var lbl in item.AppliedPromotionLabels)
+                                            {
+                                                <span class="badge rounded-pill" style="background: rgba(129, 1, 0, 0.1); color: #810100; font-size: 0.65rem;">
+                                                    <i class="fa-solid fa-tag me-1"></i>@lbl
+                                                </span>
+                                            }
+                                            @if (item.FreeUnitsCount > 0)
+                                            {
+                                                <span class="badge rounded-pill bg-success-subtle text-success border border-success-subtle" style="font-size: 0.65rem;">
+                                                    @item.FreeUnitsCount FREE (LE 0.00)
+                                                </span>
+                                            }
+                                        </div>
+                                    }
                                     <div class="small text-muted">Qty: <strong>@item.Quantity</strong> &times; @item.UnitPrice.ToString("N2") EGP</div>
                                 </div>
-                                <div class="fw-bold text-dark small text-nowrap">
-                                    @item.LineTotal.ToString("N2") EGP
+                                <div class="fw-bold text-dark small text-nowrap text-end">
+                                    @if (item.PromotionDiscountAmount > 0)
+                                    {
+                                        <div class="small text-muted text-decoration-line-through font-weight-normal">@item.LineTotal.ToString("N2") EGP</div>
+                                    }
+                                    <span>@(item.EffectiveLineTotal == 0m && item.FreeUnitsCount > 0 ? "LE 0.00" : item.EffectiveLineTotal.ToString("N2") + " EGP")</span>
                                 </div>
                             </div>
                         }
@@ -330,6 +351,14 @@
                         <span>إجمالي المنتجات (Subtotal):</span>
                         <span class="fw-bold text-dark font-monospace">@Model.Cart.Subtotal.ToString("N2") EGP</span>
                     </div>
+
+                    @if (Model.Cart.PromotionDiscountAmount > 0)
+                    {
+                        <div class="d-flex justify-content-between mb-2 small text-success">
+                            <span><i class="fa-solid fa-tags me-1"></i>خصم العروض التلقائية (Promotions):</span>
+                            <span class="fw-bold font-monospace">- @Model.Cart.PromotionDiscountAmount.ToString("N2") EGP</span>
+                        </div>
+                    }
 
                     <div class="d-flex justify-content-between mb-2 small text-muted">
                         <span class="d-flex align-items-center gap-1.5">
@@ -375,9 +404,10 @@
 </div>
 
 @section Scripts {
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <partial name="_ValidationScriptsPartial" />
     <script>
-        const cartSubtotal = @Model.Cart.Subtotal;
+        const cartSubtotal = @Model.Cart.SubtotalAfterPromotions;
         const cartDiscount = @Model.Cart.DiscountAmount;
 
         window.onGovernorateChanged = function() {

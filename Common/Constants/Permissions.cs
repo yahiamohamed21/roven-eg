@@ -11,6 +11,7 @@ public static class Permissions
     public const string Orders = "Orders";
     public const string Customers = "Customers";
     public const string Coupons = "Coupons";
+    public const string Promotions = "Promotions";
     public const string HomeControl = "HomeControl";
     public const string Messages = "Messages";
     public const string Reports = "Reports";
@@ -42,6 +43,7 @@ public static class Permissions
         new(Orders, "سجل ومتابعة الطلبات", "Orders Management", "استعراض ومتابعة كافة الطلبات الصادرة والواردة وتحديث حالات الشحن", "fa-solid fa-receipt", "المبيعات والعملاء"),
         new(Customers, "قاعدة بيانات العملاء (CRM)", "Customers CRM", "إدارة سجلات العملاء وعناوينهم وأرقام هواتفهم وسجل مشترياتهم", "fa-solid fa-users", "المبيعات والعملاء"),
         new(Coupons, "الكوبونات وقسائم الخصم", "Coupons & Discounts", "إنشاء كوبونات التخفيض ومتابعة مبيعات وأداء كل كوبون", "fa-solid fa-ticket", "المبيعات والعملاء"),
+        new(Promotions, "العروض والترويج الذكي", "Promotions & Offers", "إنشاء وإدارة العروض التلقائية والهدايا والتخفيضات التراكمية", "fa-solid fa-tags", "المبيعات والعملاء"),
 
         // 4. واجهة المتجر الإلكتروني
         new(HomeControl, "التحكم بالصفحة الرئيسية", "Home Control", "تخصيص بنرات العرض وقسم المميزات وروابط منصات التواصل الاجتماعي", "fa-solid fa-sliders", "واجهة المتجر الإلكتروني"),
@@ -69,6 +71,7 @@ public static class Permissions
         Orders,
         Customers,
         Coupons,
+        Promotions,
         HomeControl,
         Messages,
         Reports,
