@@ -277,8 +277,37 @@ public class PromotionCalculationService : IPromotionCalculationService
             var finalTotal = RoundMoney(lineUnits.Sum(u => u.RemainingPayable));
             var lineDiscount = RoundMoney(origTotal - finalTotal);
 
-            var labels = orderedPromotions
+            var eligibleForLine = orderedPromotions
                 .Where(p => IsProductEligible(p, line.ProductId))
+                .ToList();
+
+            var singlePromos = eligibleForLine
+                .Where(p => p.Type == PromotionType.SingleProductPercentage)
+                .ToList();
+
+            var bundlePromos = eligibleForLine
+                .Where(p => p.Type != PromotionType.SingleProductPercentage)
+                .ToList();
+
+            var unlockedBundles = bundlePromos
+                .Where(p => allUnits.Count(u => IsProductEligible(p, u.ProductId)) >= 2)
+                .ToList();
+
+            IEnumerable<Promotion> selectedLabelPromos;
+            if (unlockedBundles.Any())
+            {
+                selectedLabelPromos = unlockedBundles;
+            }
+            else if (singlePromos.Any())
+            {
+                selectedLabelPromos = singlePromos;
+            }
+            else
+            {
+                selectedLabelPromos = bundlePromos;
+            }
+
+            var labels = selectedLabelPromos
                 .Select(p => (p.CustomerLabel ?? string.Empty).Trim().ToUpperInvariant())
                 .Where(l => !string.IsNullOrWhiteSpace(l))
                 .Distinct(StringComparer.Ordinal)
