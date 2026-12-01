@@ -3283,15 +3283,15 @@
         }
     }
 
-    /* Unified Mobile X-Axis Scroll Stability Across All Horizontal Card Tracks */
+    /* Unified X-Axis Scroll Stability Across All Horizontal Card Tracks */
     .roven-cat-track,
     .roven-products-track,
     .roven-offers-track,
     .roven-testimonials-track {
         overflow-x: auto !important;
-        overflow-y: hidden !important;
+        overflow-y: clip !important;
         overscroll-behavior-x: contain;
-        overscroll-behavior-y: none;
+        overscroll-behavior-y: auto;
         touch-action: pan-x pan-y;
         -webkit-overflow-scrolling: touch;
         align-items: stretch;
