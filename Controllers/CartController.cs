@@ -147,11 +147,19 @@ public class CartController : Controller
         decimal effectivePrice = baseSizePrice;
         if (selectedSize == null || selectedSize.IsDefault)
         {
-            var activeOffer = await _context.HomeOffers
-                .FirstOrDefaultAsync(o => o.ProductId == productId && o.IsActive);
-            if (activeOffer != null && activeOffer.OfferPrice > 0)
+            bool isSpotlightActive = (await _context.HomeSettings
+                .AsNoTracking()
+                .Select(s => (bool?)s.SpotlightActive)
+                .FirstOrDefaultAsync()) ?? true;
+
+            if (isSpotlightActive)
             {
-                effectivePrice = activeOffer.OfferPrice;
+                var activeOffer = await _context.HomeOffers
+                    .FirstOrDefaultAsync(o => o.ProductId == productId && o.IsActive);
+                if (activeOffer != null && activeOffer.OfferPrice > 0)
+                {
+                    effectivePrice = activeOffer.OfferPrice;
+                }
             }
         }
 
@@ -398,11 +406,19 @@ public class CartController : Controller
             var unitPrice = matchedSize?.SellingPrice ?? product.Price;
             if (matchedSize == null || matchedSize.IsDefault)
             {
-                var activeOffer = await _context.HomeOffers
-                    .FirstOrDefaultAsync(o => o.ProductId == productId && o.IsActive);
-                if (activeOffer != null && activeOffer.OfferPrice > 0)
+                bool isSpotlightActive = (await _context.HomeSettings
+                    .AsNoTracking()
+                    .Select(s => (bool?)s.SpotlightActive)
+                    .FirstOrDefaultAsync()) ?? true;
+
+                if (isSpotlightActive)
                 {
-                    unitPrice = activeOffer.OfferPrice;
+                    var activeOffer = await _context.HomeOffers
+                        .FirstOrDefaultAsync(o => o.ProductId == productId && o.IsActive);
+                    if (activeOffer != null && activeOffer.OfferPrice > 0)
+                    {
+                        unitPrice = activeOffer.OfferPrice;
+                    }
                 }
             }
 

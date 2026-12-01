@@ -443,12 +443,19 @@ public class PromotionCalculationService : IPromotionCalculationService
             .Where(p => prodIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-        var activeHomeOffers = await _context.HomeOffers
+        bool isSpotlightActive = (await _context.HomeSettings
             .AsNoTracking()
-            .Where(o => o.IsActive && (prodIds.Contains(o.ProductId) ||
-                                       (o.SecondProductId.HasValue && prodIds.Contains(o.SecondProductId.Value)) ||
-                                       (o.ThirdProductId.HasValue && prodIds.Contains(o.ThirdProductId.Value))))
-            .ToListAsync(cancellationToken);
+            .Select(s => (bool?)s.SpotlightActive)
+            .FirstOrDefaultAsync(cancellationToken)) ?? true;
+
+        var activeHomeOffers = isSpotlightActive
+            ? await _context.HomeOffers
+                .AsNoTracking()
+                .Where(o => o.IsActive && (prodIds.Contains(o.ProductId) ||
+                                           (o.SecondProductId.HasValue && prodIds.Contains(o.SecondProductId.Value)) ||
+                                           (o.ThirdProductId.HasValue && prodIds.Contains(o.ThirdProductId.Value))))
+                .ToListAsync(cancellationToken)
+            : new List<HomeOffer>();
 
         foreach (var item in cart.Items)
         {

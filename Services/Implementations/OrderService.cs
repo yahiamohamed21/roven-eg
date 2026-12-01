@@ -318,9 +318,16 @@ public class OrderService : IOrderService
                 // 4. Calculate Server-Verified Pricing (Zero VAT / All-Inclusive Luxury Pricing)
                 // Check if any product in order is currently part of an active HomeOffer
                 var prodIds = consolidatedItems.Select(i => i.ProductId).ToList();
-                var activeOffers = await _context.HomeOffers
-                    .Where(o => prodIds.Contains(o.ProductId) && o.IsActive)
-                    .ToDictionaryAsync(o => o.ProductId, o => o.OfferPrice);
+                bool isSpotlightActive = (await _context.HomeSettings
+                    .AsNoTracking()
+                    .Select(s => (bool?)s.SpotlightActive)
+                    .FirstOrDefaultAsync()) ?? true;
+
+                var activeOffers = isSpotlightActive
+                    ? await _context.HomeOffers
+                        .Where(o => prodIds.Contains(o.ProductId) && o.IsActive)
+                        .ToDictionaryAsync(o => o.ProductId, o => o.OfferPrice)
+                    : new Dictionary<int, decimal>();
 
                 static string BuildLineKey(CreateOrderItemRequest l, int? resolvedSizeId)
                 {
