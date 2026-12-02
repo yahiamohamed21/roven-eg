@@ -203,6 +203,67 @@
         track.scrollBy({ left: direction * scrollAmount, behavior: 'smooth' });
     };
 
+    // Dynamic Visibility for Carousel Scroll Arrows (Hide at start/end or when all cards fit)
+    (function () {
+        function updateTrackArrows(track, prevBtn, nextBtn) {
+            if (!track) return;
+            var maxScroll = track.scrollWidth - track.clientWidth;
+            var hasOverflow = maxScroll > 4;
+            var cur = Math.abs(track.scrollLeft);
+            var atStart = cur <= 4;
+            var atEnd = (cur + track.clientWidth) >= (track.scrollWidth - 4);
+
+            var showPrev = hasOverflow && !atStart;
+            var showNext = hasOverflow && !atEnd;
+
+            if (prevBtn) {
+                prevBtn.style.opacity = showPrev ? '' : '0';
+                prevBtn.style.pointerEvents = showPrev ? '' : 'none';
+                prevBtn.style.visibility = showPrev ? '' : 'hidden';
+            }
+            if (nextBtn) {
+                nextBtn.style.opacity = showNext ? '' : '0';
+                nextBtn.style.pointerEvents = showNext ? '' : 'none';
+                nextBtn.style.visibility = showNext ? '' : 'hidden';
+            }
+        }
+
+        function initDynamicCarouselArrows() {
+            var buttons = document.querySelectorAll('button[onclick*="rovenScrollTrack("]');
+            var groups = {};
+
+            buttons.forEach(function (btn) {
+                var onclickAttr = btn.getAttribute('onclick') || '';
+                var match = onclickAttr.match(/rovenScrollTrack\(\s*['"]([^'"]+)['"]\s*,\s*(-?\d+)\s*\)/);
+                if (!match) return;
+                var trackId = match[1];
+                var dir = parseInt(match[2], 10);
+                if (!groups[trackId]) groups[trackId] = { prev: null, next: null };
+                if (dir < 0) groups[trackId].prev = btn;
+                else groups[trackId].next = btn;
+            });
+
+            Object.keys(groups).forEach(function (trackId) {
+                var track = document.getElementById(trackId);
+                if (!track) return;
+                var g = groups[trackId];
+                var sync = function () { updateTrackArrows(track, g.prev, g.next); };
+
+                track.addEventListener('scroll', sync, { passive: true });
+                window.addEventListener('resize', sync, { passive: true });
+                sync();
+                setTimeout(sync, 250);
+            });
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initDynamicCarouselArrows);
+        } else {
+            initDynamicCarouselArrows();
+        }
+        window.addEventListener('load', initDynamicCarouselArrows);
+    })();
+
     // Newsletter handler
     function handleNewsletterSubmit(e) {
         e.preventDefault();
