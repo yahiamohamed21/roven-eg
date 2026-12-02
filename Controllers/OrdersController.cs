@@ -430,7 +430,15 @@ public class OrdersController : Controller
             ShippingFee = order.ShippingFee,
             DiscountAmount = order.DiscountAmount,
             ItemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity),
-            PromotionDiscountAmount = order.PromotionDiscountAmount
+            PromotionDiscountAmount = order.PromotionDiscountAmount,
+            Items = order.OrderItems.Select(i => new OrderEditItemViewModel
+            {
+                ProductId = i.ProductId,
+                ProductSizeId = i.ProductSizeId,
+                Quantity = i.Quantity,
+                UnitPrice = i.UnitPrice
+            }).ToList(),
+            AvailableProducts = await LoadOrderEditProductsAsync(order.OrderItems.Select(i => i.ProductId))
         };
 
         return View(vm);
@@ -444,40 +452,213 @@ public class OrdersController : Controller
     {
         if (id != model.Id) return BadRequest();
 
-        var order = await _context.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == id);
+        var validItems = (model.Items ?? new List<OrderEditItemViewModel>())
+            .Where(i => i.ProductId > 0 && i.Quantity > 0)
+            .ToList();
 
-        if (order == null)
+        if (!validItems.Any())
         {
-            return NotFound();
+            ModelState.AddModelError(string.Empty, "يجب أن يحتوي الطلب على منتج واحد على الأقل.");
         }
 
         if (!ModelState.IsValid)
         {
-            model.OrderNumber = order.OrderNumber;
-            model.ItemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
-            model.PromotionDiscountAmount = order.PromotionDiscountAmount;
+            var existingOrder = await _context.Orders.Include(o => o.OrderItems).AsNoTracking().FirstOrDefaultAsync(o => o.Id == id);
+            if (existingOrder == null) return NotFound();
+            model.OrderNumber = existingOrder.OrderNumber;
+            model.ItemsSubtotal = existingOrder.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
+            model.PromotionDiscountAmount = existingOrder.PromotionDiscountAmount;
+            model.AvailableProducts = await LoadOrderEditProductsAsync(existingOrder.OrderItems.Select(i => i.ProductId));
             return View(model);
         }
 
-        order.CustomerName = model.CustomerName.Trim();
-        order.CustomerPhone = model.CustomerPhone.Trim();
-        order.CustomerEmail = string.IsNullOrWhiteSpace(model.CustomerEmail) ? null : model.CustomerEmail.Trim();
-        order.ShippingAddress = string.IsNullOrWhiteSpace(model.ShippingAddress) ? null : model.ShippingAddress.Trim();
-        order.City = string.IsNullOrWhiteSpace(model.City) ? null : model.City.Trim();
-        order.OrderNotes = string.IsNullOrWhiteSpace(model.OrderNotes) ? null : model.OrderNotes.Trim();
-        order.PaymentMethod = string.IsNullOrWhiteSpace(model.PaymentMethod) ? "Cash on Delivery" : model.PaymentMethod.Trim();
-        order.ShippingFee = Math.Max(0m, model.ShippingFee);
-        order.DiscountAmount = Math.Max(0m, model.DiscountAmount);
+        using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            var order = await _context.Orders
+                .Include(o => o.OrderItems)
+                .FirstOrDefaultAsync(o => o.Id == id);
 
-        var itemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
-        order.TotalAmount = Math.Max(0m, itemsSubtotal - order.DiscountAmount + order.ShippingFee);
+            if (order == null)
+            {
+                return NotFound();
+            }
 
-        await _context.SaveChangesAsync();
+            var involvedProductIds = order.OrderItems.Select(i => i.ProductId)
+                .Concat(validItems.Select(i => i.ProductId))
+                .Distinct()
+                .ToList();
 
-        TempData["SuccessMessage"] = $"تم تحديث بيانات الطلب {order.OrderNumber} بنجاح.";
-        return RedirectToAction(nameof(Details), new { id = order.Id });
+            var productsMap = await _context.Products
+                .Include(p => p.ProductSizes)
+                .Where(p => involvedProductIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id);
+
+            foreach (var item in validItems)
+            {
+                if (!productsMap.ContainsKey(item.ProductId))
+                {
+                    await transaction.RollbackAsync();
+                    ModelState.AddModelError(string.Empty, $"المنتج #{item.ProductId} غير موجود.");
+                    model.OrderNumber = order.OrderNumber;
+                    model.AvailableProducts = await LoadOrderEditProductsAsync(order.OrderItems.Select(i => i.ProductId));
+                    return View(model);
+                }
+            }
+
+            bool stockChanged = false;
+            var currentUserId = _userManager.GetUserId(User);
+
+            if (order.Status != OrderStatus.Cancelled)
+            {
+                var oldQtyByProd = order.OrderItems
+                    .GroupBy(i => i.ProductId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+
+                var newQtyByProd = validItems
+                    .GroupBy(i => i.ProductId)
+                    .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+
+                foreach (var pid in involvedProductIds)
+                {
+                    oldQtyByProd.TryGetValue(pid, out var oldQty);
+                    newQtyByProd.TryGetValue(pid, out var newQty);
+                    var delta = newQty - oldQty;
+                    if (delta == 0) continue;
+
+                    var prod = productsMap[pid];
+                    if (delta > 0)
+                    {
+                        if (prod.StockQuantity < delta)
+                        {
+                            await transaction.RollbackAsync();
+                            ModelState.AddModelError(string.Empty, $"المخزون المتاح للعطر '{prod.Name}' غير كافٍ (المطلوب زيادة {delta}، المتاح {prod.StockQuantity}).");
+                            model.OrderNumber = order.OrderNumber;
+                            model.AvailableProducts = await LoadOrderEditProductsAsync(order.OrderItems.Select(i => i.ProductId));
+                            return View(model);
+                        }
+                        prod.StockQuantity -= delta;
+                        _context.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            ProductId = pid,
+                            Quantity = delta,
+                            TransactionType = TransactionType.StockOut,
+                            TransactionDate = DateTime.UtcNow,
+                            Notes = $"Order #{order.OrderNumber} edited by Admin (+{delta})",
+                            OrderId = order.Id,
+                            UserId = currentUserId
+                        });
+                    }
+                    else
+                    {
+                        var returnQty = -delta;
+                        prod.StockQuantity += returnQty;
+                        _context.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            ProductId = pid,
+                            Quantity = returnQty,
+                            TransactionType = TransactionType.Return,
+                            TransactionDate = DateTime.UtcNow,
+                            Notes = $"Order #{order.OrderNumber} edited by Admin (-{returnQty})",
+                            OrderId = order.Id,
+                            UserId = currentUserId
+                        });
+                    }
+
+                    _context.Products.Update(prod);
+                    stockChanged = true;
+                }
+            }
+
+            _context.OrderItems.RemoveRange(order.OrderItems);
+            order.OrderItems.Clear();
+
+            decimal newItemsSubtotal = 0m;
+            foreach (var reqItem in validItems)
+            {
+                var prod = productsMap[reqItem.ProductId];
+                var matchedSize = reqItem.ProductSizeId.HasValue
+                    ? prod.ProductSizes.FirstOrDefault(s => s.Id == reqItem.ProductSizeId.Value)
+                    : prod.ProductSizes.OrderByDescending(s => s.IsDefault).ThenBy(s => s.DisplayOrder).FirstOrDefault();
+
+                var unitCost = matchedSize?.CostPrice ?? prod.CostPrice;
+                var unitPrice = Math.Max(0m, Math.Round(reqItem.UnitPrice, 2, MidpointRounding.AwayFromZero));
+                var unitProfit = Math.Round(unitPrice - unitCost, 2, MidpointRounding.AwayFromZero);
+
+                order.OrderItems.Add(new OrderItem
+                {
+                    OrderId = order.Id,
+                    ProductId = prod.Id,
+                    ProductSizeId = matchedSize?.Id,
+                    SizeLabel = matchedSize?.SizeLabel,
+                    Quantity = reqItem.Quantity,
+                    UnitCost = unitCost,
+                    UnitProfit = unitProfit,
+                    OriginalUnitPrice = matchedSize?.SellingPrice ?? prod.Price,
+                    UnitPrice = unitPrice
+                });
+
+                newItemsSubtotal += unitPrice * reqItem.Quantity;
+            }
+
+            order.CustomerName = model.CustomerName.Trim();
+            order.CustomerPhone = model.CustomerPhone.Trim();
+            order.CustomerEmail = string.IsNullOrWhiteSpace(model.CustomerEmail) ? null : model.CustomerEmail.Trim();
+            order.ShippingAddress = string.IsNullOrWhiteSpace(model.ShippingAddress) ? null : model.ShippingAddress.Trim();
+            order.City = string.IsNullOrWhiteSpace(model.City) ? null : model.City.Trim();
+            order.OrderNotes = string.IsNullOrWhiteSpace(model.OrderNotes) ? null : model.OrderNotes.Trim();
+            order.PaymentMethod = string.IsNullOrWhiteSpace(model.PaymentMethod) ? "Cash on Delivery" : model.PaymentMethod.Trim();
+            order.ShippingFee = Math.Max(0m, model.ShippingFee);
+            order.DiscountAmount = Math.Max(0m, model.DiscountAmount);
+            order.TotalAmount = Math.Max(0m, newItemsSubtotal - order.DiscountAmount + order.ShippingFee);
+
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            if (stockChanged)
+            {
+                _storeCacheService.InvalidateCatalogCache();
+            }
+
+            TempData["SuccessMessage"] = $"تم تحديث بيانات ومنتجات الطلب {order.OrderNumber} بنجاح.";
+            return RedirectToAction(nameof(Details), new { id = order.Id });
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            ModelState.AddModelError(string.Empty, $"حدث خطأ أثناء تحديث الطلب: {ex.Message}");
+            model.AvailableProducts = await LoadOrderEditProductsAsync(validItems.Select(i => i.ProductId));
+            return View(model);
+        }
+    }
+
+    private async Task<List<OrderEditProductOptionViewModel>> LoadOrderEditProductsAsync(IEnumerable<int> includeProductIds)
+    {
+        var ids = includeProductIds.Distinct().ToList();
+        return await _context.Products
+            .AsNoTracking()
+            .Include(p => p.ProductSizes)
+            .Where(p => p.IsActive || ids.Contains(p.Id))
+            .OrderBy(p => p.Name)
+            .Select(p => new OrderEditProductOptionViewModel
+            {
+                Id = p.Id,
+                Name = p.Name,
+                Sku = p.Sku,
+                Price = p.Price,
+                StockQuantity = p.StockQuantity,
+                Sizes = p.ProductSizes
+                    .OrderByDescending(s => s.IsDefault)
+                    .ThenBy(s => s.DisplayOrder)
+                    .Select(s => new OrderEditProductSizeOptionViewModel
+                    {
+                        Id = s.Id,
+                        SizeLabel = s.SizeLabel,
+                        SellingPrice = s.SellingPrice,
+                        IsDefault = s.IsDefault
+                    }).ToList()
+            })
+            .ToListAsync();
     }
 
     // POST: Orders/Delete/5 (Admin Only)

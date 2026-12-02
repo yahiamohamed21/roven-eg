@@ -1,26 +1,103 @@
 @model Stockify.ViewModels.Orders.OrderEditViewModel
+@using System.Text.Json
 @{
     ViewData["Title"] = $"تعديل الطلب {Model.OrderNumber}";
+    var productsJson = JsonSerializer.Serialize(Model.AvailableProducts);
 }
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div>
         <h3 class="fw-bold text-dark mb-1">
-            <i class="fa-solid fa-pen-to-square text-primary me-2"></i>تعديل بيانات الطلب <span class="font-monospace text-primary">@Model.OrderNumber</span>
+            <i class="fa-solid fa-pen-to-square text-primary me-2"></i>تعديل بيانات ومنتجات الطلب <span class="font-monospace text-primary">@Model.OrderNumber</span>
         </h3>
-        <p class="text-muted mb-0 small">صلاحية حصرية للأدمن فقط لتعديل بيانات العميل، العنوان، الشحن، أو الخصم.</p>
+        <p class="text-muted mb-0 small">صلاحية حصرية للأدمن فقط لتعديل المنتجات، الأحجام، الكميات، بيانات العميل، الشحن، أو الخصم (مع تحديث المخزون تلقائياً).</p>
     </div>
     <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-outline-secondary rounded-pill px-3">
         <i class="bi bi-arrow-left me-1"></i>العودة لتفاصيل الطلب
     </a>
 </div>
 
-<form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" id="editOrderForm">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="OrderNumber" />
 
     <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+    <!-- Order Items Editor Card -->
+    <div class="card border-0 shadow-sm p-4 mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="fa-solid fa-spray-can-sparkles text-primary me-2"></i>المنتجات المطلوبة (Order Items)</h5>
+                <small class="text-muted">يمكنك تغيير العطر أو الحجم أو الكمية أو السعر أو إضافة منتج جديد.</small>
+            </div>
+            <button type="button" id="btnAddOrderItemRow" class="btn btn-sm btn-primary rounded-pill px-3">
+                <i class="fa-solid fa-plus me-1"></i>إضافة منتج
+            </button>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table align-middle mb-0" id="editOrderItemsTable">
+                <thead class="table-light">
+                    <tr>
+                        <th style="min-width: 240px;">المنتج</th>
+                        <th style="min-width: 140px;">الحجم</th>
+                        <th style="width: 120px;">الكمية</th>
+                        <th style="width: 150px;">سعر الوحدة (EGP)</th>
+                        <th class="text-end" style="width: 140px;">الإجمالي</th>
+                        <th class="text-center" style="width: 60px;">حذف</th>
+                    </tr>
+                </thead>
+                <tbody id="editOrderItemsBody">
+                    @for (int i = 0; i < Model.Items.Count; i++)
+                    {
+                        var item = Model.Items[i];
+                        var selectedProd = Model.AvailableProducts.FirstOrDefault(p => p.Id == item.ProductId);
+                        var lineTotal = item.Quantity * item.UnitPrice;
+                        <tr class="edit-order-item-row">
+                            <td>
+                                <select name="Items[@i].ProductId" class="form-select form-select-sm item-product-select" required>
+                                    @foreach (var p in Model.AvailableProducts)
+                                    {
+                                        <option value="@p.Id" selected="@(p.Id == item.ProductId ? "selected" : null)">@p.Name (@p.Sku) — متاح: @p.StockQuantity</option>
+                                    }
+                                </select>
+                            </td>
+                            <td>
+                                <select name="Items[@i].ProductSizeId" class="form-select form-select-sm item-size-select">
+                                    @if (selectedProd != null && selectedProd.Sizes.Any())
+                                    {
+                                        @foreach (var s in selectedProd.Sizes)
+                                        {
+                                            <option value="@s.Id" data-price="@s.SellingPrice" selected="@(s.Id == item.ProductSizeId ? "selected" : null)">@s.SizeLabel (@s.SellingPrice.ToString("N0") EGP)</option>
+                                        }
+                                    }
+                                    else
+                                    {
+                                        <option value="">قياسي</option>
+                                    }
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" name="Items[@i].Quantity" value="@item.Quantity" min="1" max="10000" class="form-control form-control-sm text-center fw-bold item-qty-input" required />
+                            </td>
+                            <td>
+                                <input type="number" name="Items[@i].UnitPrice" value="@item.UnitPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" step="0.01" min="0" class="form-control form-control-sm font-monospace item-price-input" required />
+                            </td>
+                            <td class="text-end fw-bold font-monospace item-line-total">
+                                @lineTotal.ToString("N2") EGP
+                            </td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-sm btn-outline-danger btn-remove-item-row" title="حذف الصنف">
+                                    <i class="fa-solid fa-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
 
     <div class="row g-4">
         <div class="col-12 col-lg-7">
@@ -77,28 +154,25 @@
 
                 <div class="mb-3">
                     <label asp-for="ShippingFee" class="form-label fw-semibold">مصاريف الشحن (EGP)</label>
-                    <input asp-for="ShippingFee" type="number" step="0.01" min="0" class="form-control font-monospace" />
+                    <input asp-for="ShippingFee" id="editShippingFee" type="number" step="0.01" min="0" class="form-control font-monospace" />
                     <span asp-validation-for="ShippingFee" class="text-danger small"></span>
                 </div>
 
                 <div class="mb-3">
                     <label asp-for="DiscountAmount" class="form-label fw-semibold">الخصم الإضافي / الكوبون (EGP)</label>
-                    <input asp-for="DiscountAmount" type="number" step="0.01" min="0" class="form-control font-monospace" />
+                    <input asp-for="DiscountAmount" id="editDiscountAmount" type="number" step="0.01" min="0" class="form-control font-monospace" />
                     <span asp-validation-for="DiscountAmount" class="text-danger small"></span>
                 </div>
 
                 <div class="border-top pt-3 small text-muted">
                     <div class="d-flex justify-content-between mb-1">
                         <span>إجمالي المنتجات:</span>
-                        <span class="fw-bold text-dark font-monospace">@Model.ItemsSubtotal.ToString("N2") EGP</span>
+                        <span class="fw-bold text-dark font-monospace" id="editItemsSubtotal">@Model.ItemsSubtotal.ToString("N2") EGP</span>
                     </div>
-                    @if (Model.PromotionDiscountAmount > 0)
-                    {
-                        <div class="d-flex justify-content-between mb-1 text-success">
-                            <span>خصم العروض التلقائية:</span>
-                            <span class="fw-bold font-monospace">- @Model.PromotionDiscountAmount.ToString("N2") EGP</span>
-                        </div>
-                    }
+                    <div class="d-flex justify-content-between fw-bold fs-6 text-dark pt-2 border-top mt-2">
+                        <span>الإجمالي النهائي:</span>
+                        <span class="font-monospace text-primary" id="editGrandTotal">@Math.Max(0m, Model.ItemsSubtotal - Model.DiscountAmount + Model.ShippingFee).ToString("N2") EGP</span>
+                    </div>
                 </div>
 
                 <div class="mt-4 d-flex gap-2">
@@ -114,4 +188,127 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const products = @Html.Raw(productsJson);
+            const productsMap = new Map(products.map(p => [String(p.Id), p]));
+            const tbody = document.getElementById('editOrderItemsBody');
+            const btnAdd = document.getElementById('btnAddOrderItemRow');
+            const shipInput = document.getElementById('editShippingFee');
+            const discInput = document.getElementById('editDiscountAmount');
+
+            function fmt(v) {
+                return (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' EGP';
+            }
+
+            function reindexRows() {
+                tbody.querySelectorAll('tr.edit-order-item-row').forEach((tr, idx) => {
+                    tr.querySelector('.item-product-select').name = `Items[${idx}].ProductId`;
+                    tr.querySelector('.item-size-select').name = `Items[${idx}].ProductSizeId`;
+                    tr.querySelector('.item-qty-input').name = `Items[${idx}].Quantity`;
+                    tr.querySelector('.item-price-input').name = `Items[${idx}].UnitPrice`;
+                });
+            }
+
+            function recalcTotals() {
+                let subtotal = 0;
+                tbody.querySelectorAll('tr.edit-order-item-row').forEach(tr => {
+                    const q = parseInt(tr.querySelector('.item-qty-input').value) || 0;
+                    const p = parseFloat(tr.querySelector('.item-price-input').value) || 0;
+                    const lt = q * p;
+                    subtotal += lt;
+                    tr.querySelector('.item-line-total').textContent = fmt(lt);
+                });
+                const ship = parseFloat(shipInput?.value) || 0;
+                const disc = parseFloat(discInput?.value) || 0;
+                const grand = Math.max(0, subtotal - disc + ship);
+                document.getElementById('editItemsSubtotal').textContent = fmt(subtotal);
+                document.getElementById('editGrandTotal').textContent = fmt(grand);
+            }
+
+            function populateSizes(tr, productId, resetPrice) {
+                const prod = productsMap.get(String(productId));
+                const sizeSel = tr.querySelector('.item-size-select');
+                const priceInp = tr.querySelector('.item-price-input');
+                sizeSel.innerHTML = '';
+
+                if (prod && prod.Sizes && prod.Sizes.length > 0) {
+                    prod.Sizes.forEach(s => {
+                        const opt = document.createElement('option');
+                        opt.value = s.Id;
+                        opt.dataset.price = s.SellingPrice;
+                        opt.textContent = `${s.SizeLabel} (${Number(s.SellingPrice).toLocaleString('en-US')} EGP)`;
+                        sizeSel.appendChild(opt);
+                    });
+                    if (resetPrice) {
+                        priceInp.value = Number(prod.Sizes[0].SellingPrice).toFixed(2);
+                    }
+                } else {
+                    const opt = document.createElement('option');
+                    opt.value = '';
+                    opt.textContent = 'قياسي';
+                    sizeSel.appendChild(opt);
+                    if (resetPrice && prod) {
+                        priceInp.value = Number(prod.Price).toFixed(2);
+                    }
+                }
+                recalcTotals();
+            }
+
+            function attachRowEvents(tr) {
+                tr.querySelector('.item-product-select').addEventListener('change', function () {
+                    populateSizes(tr, this.value, true);
+                });
+                tr.querySelector('.item-size-select').addEventListener('change', function () {
+                    const selOpt = this.options[this.selectedIndex];
+                    if (selOpt && selOpt.dataset.price !== undefined) {
+                        tr.querySelector('.item-price-input').value = Number(selOpt.dataset.price).toFixed(2);
+                        recalcTotals();
+                    }
+                });
+                tr.querySelector('.item-qty-input').addEventListener('input', recalcTotals);
+                tr.querySelector('.item-price-input').addEventListener('input', recalcTotals);
+                tr.querySelector('.btn-remove-item-row').addEventListener('click', function () {
+                    if (tbody.querySelectorAll('tr.edit-order-item-row').length <= 1) {
+                        alert('يجب أن يحتوي الطلب على منتج واحد على الأقل.');
+                        return;
+                    }
+                    tr.remove();
+                    reindexRows();
+                    recalcTotals();
+                });
+            }
+
+            tbody.querySelectorAll('tr.edit-order-item-row').forEach(attachRowEvents);
+
+            btnAdd?.addEventListener('click', function () {
+                if (!products.length) return;
+                const firstProd = products[0];
+                const tr = document.createElement('tr');
+                tr.className = 'edit-order-item-row';
+
+                let prodOptions = '';
+                products.forEach(p => {
+                    prodOptions += `<option value="${p.Id}">${p.Name} (${p.Sku}) — متاح: ${p.StockQuantity}</option>`;
+                });
+
+                tr.innerHTML = `
+                    <td><select class="form-select form-select-sm item-product-select" required>${prodOptions}</select></td>
+                    <td><select class="form-select form-select-sm item-size-select"></select></td>
+                    <td><input type="number" value="1" min="1" max="10000" class="form-control form-control-sm text-center fw-bold item-qty-input" required /></td>
+                    <td><input type="number" value="0.00" step="0.01" min="0" class="form-control form-control-sm font-monospace item-price-input" required /></td>
+                    <td class="text-end fw-bold font-monospace item-line-total">0.00 EGP</td>
+                    <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-remove-item-row" title="حذف الصنف"><i class="fa-solid fa-trash"></i></button></td>
+                `;
+
+                tbody.appendChild(tr);
+                reindexRows();
+                attachRowEvents(tr);
+                populateSizes(tr, firstProd.Id, true);
+            });
+
+            shipInput?.addEventListener('input', recalcTotals);
+            discInput?.addEventListener('input', recalcTotals);
+        })();
+    </script>
 }
