@@ -26,6 +26,11 @@ public class AppUserClaimsPrincipalFactory : UserClaimsPrincipalFactory<Applicat
             identity.AddClaim(new Claim("FullName", user.FullName));
         }
 
+        if (!string.IsNullOrWhiteSpace(user.ProfileImageUrl))
+        {
+            identity.AddClaim(new Claim("ProfileImageUrl", user.ProfileImageUrl));
+        }
+
         // Add Permission claims
         if (!string.IsNullOrWhiteSpace(user.Permissions))
         {

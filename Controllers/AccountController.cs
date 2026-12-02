@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
 using Stockify.Models.Entities;
+using Stockify.Services.Interfaces;
 using Stockify.ViewModels.Account;
 
 namespace Stockify.Controllers;
@@ -11,15 +12,18 @@ public class AccountController : Controller
 {
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
+    private readonly IImageStorageService _imageStorageService;
     private readonly ILogger<AccountController>? _logger;
 
     public AccountController(
         SignInManager<ApplicationUser> signInManager,
         UserManager<ApplicationUser> userManager,
+        IImageStorageService imageStorageService,
         ILogger<AccountController>? logger = null)
     {
         _signInManager = signInManager;
         _userManager = userManager;
+        _imageStorageService = imageStorageService;
         _logger = logger;
     }
 
@@ -143,7 +147,8 @@ public class AccountController : Controller
             FullName = user.FullName,
             Email = user.Email ?? string.Empty,
             PhoneNumber = user.PhoneNumber,
-            Role = roles.FirstOrDefault() ?? "Employee"
+            Role = roles.FirstOrDefault() ?? "Employee",
+            ProfileImageUrl = user.ProfileImageUrl
         };
 
         return View(model);
@@ -171,8 +176,47 @@ public class AccountController : Controller
             var roles = await _userManager.GetRolesAsync(user);
             model.Email = user.Email ?? string.Empty;
             model.Role = roles.FirstOrDefault() ?? "Employee";
+            model.ProfileImageUrl = user.ProfileImageUrl;
             ViewBag.ActiveTab = "overview";
             return View("Profile", model);
+        }
+
+        if (model.ProfileImage != null && model.ProfileImage.Length > 0)
+        {
+            var ext = Path.GetExtension(model.ProfileImage.FileName).ToLowerInvariant();
+            var allowedExts = new[] { ".jpg", ".jpeg", ".png", ".webp" };
+            if (!allowedExts.Contains(ext))
+            {
+                ModelState.AddModelError(nameof(model.ProfileImage), "صيغة الصورة غير مدعومة. المسموح: JPG, PNG, WebP.");
+                var roles = await _userManager.GetRolesAsync(user);
+                model.Email = user.Email ?? string.Empty;
+                model.Role = roles.FirstOrDefault() ?? "Employee";
+                model.ProfileImageUrl = user.ProfileImageUrl;
+                ViewBag.ActiveTab = "overview";
+                return View("Profile", model);
+            }
+            if (model.ProfileImage.Length > 5 * 1024 * 1024)
+            {
+                ModelState.AddModelError(nameof(model.ProfileImage), "الحد الأقصى لحجم الصورة هو 5 ميجابايت.");
+                var roles = await _userManager.GetRolesAsync(user);
+                model.Email = user.Email ?? string.Empty;
+                model.Role = roles.FirstOrDefault() ?? "Employee";
+                model.ProfileImageUrl = user.ProfileImageUrl;
+                ViewBag.ActiveTab = "overview";
+                return View("Profile", model);
+            }
+
+            if (!string.IsNullOrWhiteSpace(user.ProfileImageUrl))
+            {
+                try { await _imageStorageService.DeleteImageAsync(user.ProfileImageUrl); } catch { }
+            }
+
+            user.ProfileImageUrl = await _imageStorageService.UploadImageAsync(model.ProfileImage, "avatars");
+        }
+        else if (model.RemoveProfileImage && !string.IsNullOrWhiteSpace(user.ProfileImageUrl))
+        {
+            try { await _imageStorageService.DeleteImageAsync(user.ProfileImageUrl); } catch { }
+            user.ProfileImageUrl = null;
         }
 
         user.FullName = model.FullName.Trim();

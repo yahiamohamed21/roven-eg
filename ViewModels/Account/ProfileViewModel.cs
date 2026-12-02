@@ -1,9 +1,17 @@
 using System.ComponentModel.DataAnnotations;
+using Microsoft.AspNetCore.Http;
 
 namespace Stockify.ViewModels.Account;
 
 public class ProfileViewModel
 {
+    public string? ProfileImageUrl { get; set; }
+
+    [Display(Name = "Profile Photo")]
+    public IFormFile? ProfileImage { get; set; }
+
+    public bool RemoveProfileImage { get; set; } = false;
+
     [Required]
     [Display(Name = "Full Name")]
     [MaxLength(150)]

@@ -354,6 +354,11 @@ using (var scope = app.Services.CreateScope())
         try
         {
             await context.Database.ExecuteSqlRawAsync(@"
+                IF COL_LENGTH(N'[AspNetUsers]', N'ProfileImageUrl') IS NULL
+                BEGIN
+                    ALTER TABLE [AspNetUsers] ADD [ProfileImageUrl] nvarchar(500) NULL;
+                END;
+
                 IF COL_LENGTH(N'[Orders]', N'PromotionDiscountAmount') IS NULL
                 BEGIN
                     ALTER TABLE [Orders] ADD [PromotionDiscountAmount] decimal(18,2) NOT NULL DEFAULT 0;

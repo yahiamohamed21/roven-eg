@@ -8,8 +8,15 @@
     <!-- User Overview Card -->
     <div class="col-12 col-lg-4">
         <div class="card border-0 shadow-sm text-center p-4 rounded-4" style="border: 1px solid #e8e3d5 !important;">
-            <div class="rounded-circle text-white d-flex align-items-center justify-content-center mx-auto mb-3 shadow-sm fw-bold" style="width: 80px; height: 80px; font-size: 2rem; background: linear-gradient(135deg, #630000 0%, #810100 100%); color: #EDEBDD;">
-                @(string.IsNullOrWhiteSpace(Model.FullName) ? "U" : Model.FullName[0].ToString().ToUpper())
+            <div class="rounded-circle text-white d-flex align-items-center justify-content-center mx-auto mb-3 shadow-sm fw-bold overflow-hidden" id="profileAvatarPreviewBox" style="width: 88px; height: 88px; font-size: 2rem; background: linear-gradient(135deg, #630000 0%, #810100 100%); color: #EDEBDD; border: 2px solid #e8e3d5;">
+                @if (!string.IsNullOrWhiteSpace(Model.ProfileImageUrl))
+                {
+                    <img src="@Model.ProfileImageUrl" alt="@Model.FullName" class="w-100 h-100" style="object-fit: cover;" />
+                }
+                else
+                {
+                    @(string.IsNullOrWhiteSpace(Model.FullName) ? "U" : Model.FullName[0].ToString().ToUpper())
+                }
             </div>
             <h5 class="fw-bold text-dark mb-1">@Model.FullName</h5>
             <p class="text-muted small mb-2">@Model.Email</p>
@@ -55,10 +62,24 @@
                 <div class="tab-content" id="profileTabContent">
                     <!-- Account Details Tab -->
                     <div class="tab-pane fade @(activeTab == "overview" ? "show active" : "")" id="overview" role="tabpanel">
-                        <form asp-controller="Account" asp-action="UpdateProfile" method="post">
+                        <form asp-controller="Account" asp-action="UpdateProfile" method="post" enctype="multipart/form-data">
                             @Html.AntiForgeryToken()
                             <div asp-validation-summary="ModelOnly" class="alert alert-danger py-2 small shadow-sm rounded-3 mb-3" role="alert"></div>
                             <div class="row g-3">
+                                <div class="col-12">
+                                    <label asp-for="ProfileImage" class="form-label small fw-semibold text-secondary">صورة الحساب (Profile Photo)</label>
+                                    <div class="d-flex flex-wrap align-items-center gap-3">
+                                        <input asp-for="ProfileImage" type="file" id="profileImageInput" class="form-control form-control-sm" style="max-width: 320px;" accept=".jpg,.jpeg,.png,.webp,image/*" />
+                                        @if (!string.IsNullOrWhiteSpace(Model.ProfileImageUrl))
+                                        {
+                                            <div class="form-check">
+                                                <input asp-for="RemoveProfileImage" class="form-check-input" type="checkbox" id="removeProfileImageCheck" />
+                                                <label class="form-check-label small text-danger fw-semibold" for="removeProfileImageCheck">حذف الصورة الحالية</label>
+                                            </div>
+                                        }
+                                    </div>
+                                    <span asp-validation-for="ProfileImage" class="text-danger small"></span>
+                                </div>
                                 <div class="col-md-6">
                                     <label asp-for="FullName" class="form-label small fw-semibold text-secondary"></label>
                                     <input asp-for="FullName" class="form-control" required />
@@ -139,5 +160,22 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            const inp = document.getElementById('profileImageInput');
+            const box = document.getElementById('profileAvatarPreviewBox');
+            const rem = document.getElementById('removeProfileImageCheck');
+            inp?.addEventListener('change', function () {
+                const file = this.files && this.files[0];
+                if (!file || !box) return;
+                if (rem) rem.checked = false;
+                const reader = new FileReader();
+                reader.onload = function (e) {
+                    box.innerHTML = `<img src="${e.target.result}" alt="Preview" class="w-100 h-100" style="object-fit: cover;" />`;
+                };
+                reader.readAsDataURL(file);
+            });
+        })();
+    </script>
 }
 

@@ -29,5 +29,10 @@ public static class ClaimsPrincipalExtensions
                ?? principal?.FindFirstValue(ClaimTypes.Name) 
                ?? "User";
     }
+
+    public static string? GetUserProfileImageUrl(this ClaimsPrincipal principal)
+    {
+        return principal?.FindFirst("ProfileImageUrl")?.Value;
+    }
 }
 
