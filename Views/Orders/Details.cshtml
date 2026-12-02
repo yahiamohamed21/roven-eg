@@ -76,9 +76,9 @@
             <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-outline-primary">
                 <i class="fa-solid fa-pen me-1"></i>تعديل الطلب
             </a>
-            <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف الطلب @Model.OrderNumber نهائياً؟ سيتم استرداد المخزون تلقائياً إذا لم يكن الطلب ملغياً.');">
+            <form asp-action="Delete" asp-route-id="@Model.Id" method="post" class="d-inline" id="deleteOrderFormDetails">
                 @Html.AntiForgeryToken()
-                <button type="submit" class="btn btn-outline-danger">
+                <button type="button" class="btn btn-outline-danger" onclick="confirmDeleteOrderDetails()">
                     <i class="fa-solid fa-trash me-1"></i>حذف الطلب
                 </button>
             </form>
@@ -285,5 +285,26 @@
                 form.submit();
             }
         });
+
+        function confirmDeleteOrderDetails() {
+            const form = document.getElementById('deleteOrderFormDetails');
+            if (!form) return;
+            const title = 'حذف الطلب @Model.OrderNumber؟';
+            const text = 'هل أنت متأكد من حذف هذا الطلب نهائياً؟ سيتم استرداد المخزون تلقائياً إذا لم يكن الطلب ملغياً.';
+            if (window.StockifyAlert && typeof window.StockifyAlert.confirmDelete === 'function') {
+                window.StockifyAlert.confirmDelete(title, text, function () { form.submit(); });
+            } else if (window.Swal) {
+                Swal.fire({
+                    icon: 'warning',
+                    title: title,
+                    text: text,
+                    showCancelButton: true,
+                    confirmButtonColor: '#630000',
+                    cancelButtonColor: '#6c757d',
+                    confirmButtonText: 'نعم، احذف الطلب',
+                    cancelButtonText: 'إلغاء'
+                }).then(r => { if (r.isConfirmed) form.submit(); });
+            }
+        }
     </script>
 }
