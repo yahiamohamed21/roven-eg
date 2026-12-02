@@ -292,6 +292,18 @@
                                     <a asp-action="Details" asp-route-id="@order.Id" class="roven-action-btn roven-action-view" title="View Full Order Details">
                                         <i class="fa-solid fa-eye"></i>
                                     </a>
+                                    @if (User.IsInRole(Stockify.Common.Constants.Roles.Admin))
+                                    {
+                                        <a asp-action="Edit" asp-route-id="@order.Id" class="roven-action-btn roven-action-edit" title="تعديل بيانات الطلب (أدمن فقط)">
+                                            <i class="fa-solid fa-pen"></i>
+                                        </a>
+                                        <form asp-action="Delete" asp-route-id="@order.Id" method="post" class="d-inline" onsubmit="return confirm('هل أنت متأكد من حذف الطلب @order.OrderNumber نهائياً؟ سيتم استرداد المخزون تلقائياً إذا لم يكن الطلب ملغياً.');">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="roven-action-btn roven-action-delete" title="حذف الطلب (أدمن فقط)">
+                                                <i class="fa-solid fa-trash"></i>
+                                            </button>
+                                        </form>
+                                    }
                                 </div>
                             </td>
                         </tr>

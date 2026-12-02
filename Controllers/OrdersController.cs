@@ -3,12 +3,14 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Stockify.Common.Constants;
 using Stockify.Common.Extensions;
 using Stockify.Data;
 using Stockify.Models.DTOs;
 using Stockify.Models.Entities;
 using Stockify.Models.Enums;
 using Stockify.Services.Interfaces;
+using Stockify.ViewModels.Orders;
 
 namespace Stockify.Controllers;
 
@@ -399,6 +401,166 @@ public class OrdersController : Controller
         }
 
         return View(order);
+    }
+
+    // GET: Orders/Edit/5 (Admin Only)
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> Edit(int id)
+    {
+        var order = await _context.Orders
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(o => o.Id == id);
+
+        if (order == null)
+        {
+            return NotFound();
+        }
+
+        var vm = new OrderEditViewModel
+        {
+            Id = order.Id,
+            OrderNumber = order.OrderNumber,
+            CustomerName = order.CustomerName ?? string.Empty,
+            CustomerPhone = order.CustomerPhone ?? string.Empty,
+            CustomerEmail = order.CustomerEmail,
+            ShippingAddress = order.ShippingAddress,
+            City = order.City,
+            OrderNotes = order.OrderNotes,
+            PaymentMethod = order.PaymentMethod,
+            ShippingFee = order.ShippingFee,
+            DiscountAmount = order.DiscountAmount,
+            ItemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity),
+            PromotionDiscountAmount = order.PromotionDiscountAmount
+        };
+
+        return View(vm);
+    }
+
+    // POST: Orders/Edit/5 (Admin Only)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> Edit(int id, OrderEditViewModel model)
+    {
+        if (id != model.Id) return BadRequest();
+
+        var order = await _context.Orders
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(o => o.Id == id);
+
+        if (order == null)
+        {
+            return NotFound();
+        }
+
+        if (!ModelState.IsValid)
+        {
+            model.OrderNumber = order.OrderNumber;
+            model.ItemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
+            model.PromotionDiscountAmount = order.PromotionDiscountAmount;
+            return View(model);
+        }
+
+        order.CustomerName = model.CustomerName.Trim();
+        order.CustomerPhone = model.CustomerPhone.Trim();
+        order.CustomerEmail = string.IsNullOrWhiteSpace(model.CustomerEmail) ? null : model.CustomerEmail.Trim();
+        order.ShippingAddress = string.IsNullOrWhiteSpace(model.ShippingAddress) ? null : model.ShippingAddress.Trim();
+        order.City = string.IsNullOrWhiteSpace(model.City) ? null : model.City.Trim();
+        order.OrderNotes = string.IsNullOrWhiteSpace(model.OrderNotes) ? null : model.OrderNotes.Trim();
+        order.PaymentMethod = string.IsNullOrWhiteSpace(model.PaymentMethod) ? "Cash on Delivery" : model.PaymentMethod.Trim();
+        order.ShippingFee = Math.Max(0m, model.ShippingFee);
+        order.DiscountAmount = Math.Max(0m, model.DiscountAmount);
+
+        var itemsSubtotal = order.OrderItems.Sum(i => i.UnitPrice * i.Quantity);
+        order.TotalAmount = Math.Max(0m, itemsSubtotal - order.DiscountAmount + order.ShippingFee);
+
+        await _context.SaveChangesAsync();
+
+        TempData["SuccessMessage"] = $"تم تحديث بيانات الطلب {order.OrderNumber} بنجاح.";
+        return RedirectToAction(nameof(Details), new { id = order.Id });
+    }
+
+    // POST: Orders/Delete/5 (Admin Only)
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Roles.Admin)]
+    public async Task<IActionResult> Delete(int id)
+    {
+        using var transaction = await _context.Database.BeginTransactionAsync();
+        try
+        {
+            var order = await _context.Orders
+                .Include(o => o.OrderItems)
+                    .ThenInclude(i => i.Product)
+                .FirstOrDefaultAsync(o => o.Id == id);
+
+            if (order == null)
+            {
+                return NotFound();
+            }
+
+            var currentUserId = _userManager.GetUserId(User);
+            bool stockChanged = false;
+
+            if (order.Status != OrderStatus.Cancelled)
+            {
+                foreach (var item in order.OrderItems)
+                {
+                    if (item.Product != null)
+                    {
+                        item.Product.StockQuantity += item.Quantity;
+                        _context.Products.Update(item.Product);
+
+                        _context.InventoryTransactions.Add(new InventoryTransaction
+                        {
+                            ProductId = item.ProductId,
+                            Quantity = item.Quantity,
+                            TransactionType = TransactionType.Return,
+                            TransactionDate = DateTime.UtcNow,
+                            Notes = $"Restocked from deleted order #{order.OrderNumber}",
+                            OrderId = null,
+                            UserId = currentUserId
+                        });
+                        stockChanged = true;
+                    }
+                }
+            }
+
+            var relatedTxs = await _context.InventoryTransactions
+                .Where(t => t.OrderId == order.Id)
+                .ToListAsync();
+            if (relatedTxs.Any())
+            {
+                _context.InventoryTransactions.RemoveRange(relatedTxs);
+            }
+
+            var recoveredCheckouts = await _context.AbandonedCheckouts
+                .Where(a => a.RecoveredOrderId == order.Id)
+                .ToListAsync();
+            foreach (var ac in recoveredCheckouts)
+            {
+                ac.RecoveredOrderId = null;
+            }
+
+            var orderNum = order.OrderNumber;
+            _context.Orders.Remove(order);
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+
+            if (stockChanged)
+            {
+                _storeCacheService.InvalidateCatalogCache();
+            }
+
+            TempData["SuccessMessage"] = $"تم حذف الطلب {orderNum} بنجاح.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (Exception ex)
+        {
+            await transaction.RollbackAsync();
+            TempData["ErrorMessage"] = $"تعذر حذف الطلب: {ex.Message}";
+            return RedirectToAction(nameof(Index));
+        }
     }
 
     // POST: Orders/UpdateStatus/5 (Lifecycle Transitions with Stock Restoration on Cancellation)
